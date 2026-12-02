@@ -99,7 +99,7 @@ deploy key**. Cole a chave e deixe "Allow write access" **desmarcado**.
 Depois, no servidor:
 
 ```bash
-GIT_SSH_COMMAND="ssh -i ~/.ssh/github" git clone git@github.com:GabrielDaFontouraBarbosa/STREAMA-AI-MANO.git /opt/blink
+GIT_SSH_COMMAND="ssh -i ~/.ssh/github" git clone git@github.com:GabrielDaFontouraBarbosa/Blink-Stream.git /opt/blink
 ```
 
 ```bash

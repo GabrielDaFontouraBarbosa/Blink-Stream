@@ -5,7 +5,7 @@ pequeno de amigos, com um bot do Discord ("Mini Blink"). Este arquivo tem o
 contexto, as regras e o formato da resposta. Escrito em 02/12/2026, a partir
 do código em `master` (commit `5ccd8f9`, PR #4 mergeado).
 
-**Repositório:** `GabrielDaFontouraBarbosa/STREAMA-AI-MANO` (GitHub). Se você
+**Repositório:** `GabrielDaFontouraBarbosa/Blink-Stream` (GitHub). Se você
 não tiver acesso ao código, **diga isso e peça os arquivos**. Não invente
 linhas, nomes de função ou comportamentos.
 

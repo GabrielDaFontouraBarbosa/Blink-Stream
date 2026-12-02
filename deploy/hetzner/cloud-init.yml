@@ -8,4 +8,4 @@ packages:
   - git
 runcmd:
   - systemctl enable --now docker
-  - git clone https://github.com/GabrielDaFontouraBarbosa/STREAMA-AI-MANO.git /opt/blink
+  - git clone https://github.com/GabrielDaFontouraBarbosa/Blink-Stream.git /opt/blink
