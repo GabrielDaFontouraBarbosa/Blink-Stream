@@ -80,6 +80,41 @@ describe('relay da Activity', { skip: skipReason }, () => {
     }
   });
 
+  test('a conexão cai e volta: a imagem reaparece (canvas visível, painel escondido)', async () => {
+    const host = await newHost({ audio: false });
+    const ctx = await browser.newContext();
+    // Guarda os WebSockets da página pra derrubar o do relay de propósito.
+    await ctx.addInitScript(() => {
+      const Native = window.WebSocket;
+      window.__sockets = [];
+      window.WebSocket = class extends Native {
+        constructor(...a) { super(...a); window.__sockets.push(this); }
+      };
+    });
+    const page = await ctx.newPage();
+    await page.goto(`${server.base}/discord/?sala=${host.room.roomCode}`);
+    const visible = () => page.evaluate(() => ({
+      canvas: getComputedStyle(document.querySelector('#screen')).display !== 'none',
+      panel: !document.querySelector('#panel').hidden,
+    }));
+    try {
+      await page.waitForFunction(() => window.__miniBlink?.videoFrames > 10, null, { timeout: 20000 });
+      assert.deepEqual(await visible(), { canvas: true, panel: false }, 'antes da queda');
+
+      await page.evaluate(() => window.__sockets.filter((w) => w.url.includes('/relay/view')).forEach((w) => w.close()));
+      await page.waitForFunction(() => window.__miniBlink?.state === 'reconnecting', null, { timeout: 5000 });
+      const before = (await stats(page)).videoFrames;
+      await page.waitForFunction((n) => window.__miniBlink?.videoFrames > n + 20, before, { timeout: 20000 });
+
+      assert.deepEqual(await visible(), { canvas: true, panel: false }, 'depois da queda: quadros chegando, mas a imagem tem de aparecer');
+      assert.equal((await stats(page)).state, 'playing');
+    } finally {
+      await endHostRoom(host.page);
+      await ctx.close();
+      await host.ctx.close();
+    }
+  });
+
   test('quem entra no meio recebe imagem rápido', async () => {
     const host = await newHost({ audio: false });
     const first = await newViewer(host.room.roomCode);

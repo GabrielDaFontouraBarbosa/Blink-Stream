@@ -47,13 +47,19 @@ function panel(title, msg, { form = false, actions = false, retry = false } = {}
   $('#retry-video').hidden = !retry;
 }
 
+// O canvas está à mostra? hideVideo zera: o próximo quadro (de uma conexão
+// nova, depois de uma queda) mostra de novo.
+let videoShown = false;
+
 function showVideo() {
+  videoShown = true;
   $('#panel').hidden = true;
   canvas.classList.add('on');
   $('#badge').classList.add('on');
 }
 
 function hideVideo() {
+  videoShown = false;
   canvas.classList.remove('on');
   $('#badge').classList.remove('on');
 }
@@ -209,7 +215,11 @@ function drawFrame(frame) {
   frame.close();
   stats.videoFrames++;
   failures.frame();
-  if (stats.videoFrames === 1) { clearTimeout(slowTimer); stats.state = 'playing'; showVideo(); }
+  // Primeiro quadro desta conexão. Quadro atrasado depois de "A live acabou",
+  // "não dá pra assistir" ou de desistir do decoder não reabre o vídeo.
+  if (!videoShown && !ended && stats.state !== 'unsupported' && !failures.gaveUp) {
+    clearTimeout(slowTimer); stats.state = 'playing'; showVideo();
+  }
 }
 
 function askKeyframe() {
