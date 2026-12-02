@@ -76,6 +76,20 @@ em `player-logic.js`); os contadores por etapa do áudio ficaram no código.
 - build com hash/PWA;
 - observabilidade.
 
+**Auditoria externa (02/12/2026):** `docs/blink/AUDITORIA_GPT.md` é o
+pedido de auditoria para o GPT (acessibilidade, código, visual, segurança,
+LGPD, som, transmissão, bot, hospedagem). Traz suspeitas levantadas só
+lendo o código, ainda não testadas:
+- fonte 5.1 muda no relay (`relay-host.js:220` vs `:238`);
+- sem `stereo=1` no SDP do WebRTC;
+- produção talvez só com STUN (não há `CLOUDFLARE_TURN_*` na lista do Render);
+- `lives.json` do bot em disco efêmero;
+- restos do Railway.
+
+O Gabriel vai pagar hospedagem. Recomendação: Fly.io em São Paulo,
+porque a banda do relay do Discord (~0,94 GB por viewer por hora) é o
+custo. Preços vêm de busca, não da página oficial; conferir antes.
+
 **Pendências fora do código:**
 - GitGuardian: `liz-massoterapia` tem um `.env` commitado num repositório
   público (senha do Neon já inválida; conferir as outras 6 chaves);
