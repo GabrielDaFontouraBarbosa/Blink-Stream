@@ -1,19 +1,25 @@
-# Blink
+# Blink-Stream
 
-Sua tela (ou câmera) ao vivo pros amigos, direto do navegador. O vídeo vai
-ponto a ponto via WebRTC — o servidor só apresenta um navegador ao outro.
+Compartilhe sua tela ou câmera em uma sala pelo navegador. Quem recebe o convite pode entrar como visitante, sem criar conta.
 
-## Stack
+**[Ver a demonstração gravada](docs/blink/demo.gif)** · **[Abrir o app no Render](https://streama-ai-mano.onrender.com/)**
 
-| Camada | O que usa |
-|---|---|
-| Servidor | Node 22 + Express 5, um processo só (HTTP + WebSocket na mesma porta) |
-| Banco | Postgres (Railway) via **Drizzle ORM** — migrations em `server/drizzle/` |
-| Contas | **Better Auth** — email/senha + login por usuário, cookie httpOnly rolante (30 dias) |
-| TURN | **Cloudflare Realtime** — credencial temporária gerada em `/api/ice` |
-| Avisos | WebSocket (app aberto) + **Web Push/VAPID** (app fechado) |
-| Front | HTML/CSS/JS puro em `public/` (PWA) |
-| Mídia | Mesh P2P — bom pra até ~5 espectadores por sala |
+![Demonstração local do Blink. À esquerda, a pessoa abre uma sala e copia o convite. À direita, uma sessão de visitante abre o link. A conexão direta fica sem rota neste teste. O player da Activity recebe a animação pelo relay e avisa quando a live termina.](docs/blink/demo.gif)
+
+A gravação usa duas sessões de Chromium, uma delas em largura de celular, e uma animação como fonte de vídeo. O player da Activity foi aberto pelo navegador no ambiente local. A página inicial do app público só exibe vídeo quando alguém está transmitindo em uma sala.
+
+## Experimente em dois dispositivos
+
+1. No computador, abra o app, entre ou crie uma conta. Em **Transmitir**, escolha **Tela** ou **Câmera** e clique em **Abrir sala e transmitir**. Autorize a captura no navegador.
+2. Clique em **Copiar convite**. Envie a mensagem ao celular e abra o endereço enquanto a sala estiver ativa.
+3. No celular, confira o código já preenchido, digite um nome e toque em **Entrar na sala**. Movimente algo na tela do computador para conferir se a imagem acompanha.
+4. Se a live incluir áudio, toque em **Toque pra ouvir** quando aparecer. Para terminar, use **Encerrar transmissão** no computador.
+
+Se aparecer **sem rota**, a conexão direta entre os dispositivos falhou. A gravação acima continua disponível mesmo quando não há uma sala aberta.
+
+## Como funciona
+
+O site usa HTML, CSS e JavaScript. Node.js, Express e WebSocket cuidam das salas. Entre navegadores, o vídeo usa WebRTC, com TURN opcional. No Discord, o servidor repassa o vídeo e o áudio por WebSocket ao player da Activity. As contas usam Better Auth e PostgreSQL via Drizzle. A documentação operacional identifica o Neon como provedor do banco e o Render como hospedagem do app. [Contexto do projeto](docs/blink/CONTEXTO.md)
 
 ## Estrutura
 
@@ -59,6 +65,9 @@ Bot que anuncia a live no Discord e deixa assistir **dentro do próprio
 Discord**. Como lá não tem WebRTC, o vídeo vai por WebSocket com WebCodecs
 (`server/src/relay.js`, `public/relay-host.js`, `public/discord/`). Configuração
 e testes em [`mini-blink/README.md`](mini-blink/README.md).
+
+Com o Discord conectado à conta, a opção **Avisar no Discord** (marcada por
+padrão) faz o bot postar a live no canal de lives assim que a sala abre.
 
 ## Rodar com Docker (recomendado)
 
@@ -132,7 +141,7 @@ npm run db:generate           # cria server/drizzle/XXXX_*.sql
 npm run db:studio             # (opcional) navegar no banco
 ```
 
-## Deploy no Railway
+## Deploy alternativo no Railway
 
 1. No projeto, **+ New → Database → PostgreSQL**.
 2. No serviço do app, em **Variables**:
@@ -152,7 +161,7 @@ empresa, alguns 4G) fica em "Sintonizando…" pra sempre.
 |---|---|---|
 | * | `/api/auth/*` | Better Auth (`sign-up/email`, `sign-in/email`, `sign-in/username`, `sign-out`, …) |
 | GET | `/api/me` | usuário logado (401 se não) |
-| GET | `/api/ice` | ICE servers (TURN só pra logado) |
+| GET | `/api/ice` | Configuração ICE (TURN, quando configurado, para sessão autenticada ou código de sala aberta) |
 | GET | `/api/users/:username` | perfil + amizade + status (se amigo) |
 | GET | `/api/friends` | amigos (com status), pedidos recebidos e enviados |
 | POST | `/api/friends/request` | `{ username }` — pede amizade (ou aceita, se o outro já tinha pedido) |
@@ -174,4 +183,4 @@ empresa, alguns 4G) fica em "Sintonizando…" pra sempre.
 
 - Mesh: o upload do host multiplica por espectador. Passou de ~5, pense em SFU (LiveKit).
 - Push no iPhone só com o Blink instalado na tela inicial (PWA).
-- O free tier do Railway pode dormir; a primeira conexão demora uns segundos.
+- O endereço no Render abre o app. Para ver uma live em andamento, use o convite de uma sala ativa.
