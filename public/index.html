@@ -125,18 +125,18 @@
 
         <div id="host-setup" class="stack">
           <div class="field">
-            <label>O que transmitir</label>
-            <div class="segmented" data-group="mode">
-              <button class="seg active" data-mode="screen"><svg class="ic"><use href="#i-screen"/></svg>Tela</button>
-              <button class="seg" data-mode="camera"><svg class="ic"><use href="#i-cam"/></svg>Câmera</button>
+            <label id="host-mode-label">O que transmitir</label>
+            <div class="segmented" data-group="mode" role="group" aria-labelledby="host-mode-label">
+              <button type="button" class="seg active" data-mode="screen"><svg class="ic"><use href="#i-screen"/></svg>Tela</button>
+              <button type="button" class="seg" data-mode="camera"><svg class="ic"><use href="#i-cam"/></svg>Câmera</button>
             </div>
           </div>
 
           <div class="field" id="host-quality-field">
-            <label>O que você vai mostrar</label>
-            <div class="segmented" data-group="quality">
-              <button class="seg active" data-quality="motion">Jogo ou vídeo</button>
-              <button class="seg" data-quality="detail">Texto ou código</button>
+            <label id="host-quality-label">O que você vai mostrar</label>
+            <div class="segmented" data-group="quality" role="group" aria-labelledby="host-quality-label">
+              <button type="button" class="seg active" data-quality="motion">Jogo ou vídeo</button>
+              <button type="button" class="seg" data-quality="detail">Texto ou código</button>
             </div>
             <p class="field-hint" id="host-quality-hint">Prioriza fluidez: até 60 quadros por segundo.</p>
           </div>
@@ -297,9 +297,9 @@
       <!-- ── CHAT ──────────────────────────────────────── -->
       <div id="chat" class="chat" hidden>
         <div class="label-micro chat-head"><svg class="ic"><use href="#i-chat"/></svg>Chat da sala</div>
-        <ul id="chat-log" class="chat-log"></ul>
+        <ul id="chat-log" class="chat-log" role="log" aria-label="Mensagens do chat"></ul>
         <form id="chat-form" class="chat-form">
-          <input id="chat-input" placeholder="Manda ver" maxlength="300" autocomplete="off" />
+          <input id="chat-input" placeholder="Manda ver" aria-label="Mensagem no chat" maxlength="300" autocomplete="off" />
           <button class="iconbtn iconbtn-flat" aria-label="Enviar"><svg class="ic"><use href="#i-send"/></svg></button>
         </form>
       </div>

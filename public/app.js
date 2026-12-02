@@ -694,10 +694,10 @@ const host = (function () {
   const q = (m = mode) => (m === 'camera' ? QUALITY.camera : QUALITY[quality] || QUALITY.motion);
 
   function updateModeUI() {
-    document.querySelectorAll('[data-group="mode"] .seg')
-      .forEach((x) => x.classList.toggle('active', x.dataset.mode === mode));
-    document.querySelectorAll('[data-group="quality"] .seg')
-      .forEach((x) => x.classList.toggle('active', x.dataset.quality === quality));
+    // aria-pressed: o leitor de tela anuncia qual opção está escolhida.
+    const pick = (x, on) => { x.classList.toggle('active', on); x.setAttribute('aria-pressed', String(on)); };
+    document.querySelectorAll('[data-group="mode"] .seg').forEach((x) => pick(x, x.dataset.mode === mode));
+    document.querySelectorAll('[data-group="quality"] .seg').forEach((x) => pick(x, x.dataset.quality === quality));
     $('#host-quality-field').hidden = mode === 'camera';
     $('#host-quality-hint').textContent = QUALITY[quality].label;
     switchBtn.title = (mode === 'screen' ? 'Trocar pra câmera' : 'Trocar pra tela') + ' (S)';

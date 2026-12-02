@@ -68,6 +68,32 @@ describe('front do site', { skip: skipReason }, () => {
     }
   });
 
+  test('leitor de tela: opções de transmitir dizem qual está escolhida e o chat tem nome', async () => {
+    const ctx = await browser.newContext();
+    const page = await ctx.newPage();
+    try {
+      await page.goto(server.base + '/');
+      assert.equal(await signUp(page, uniqueUser('a11y')), 200);
+      await page.reload();
+      const mode = page.getByRole('group', { name: 'O que transmitir' });
+      await mode.waitFor();
+      const pressed = async (group) => Object.fromEntries(await group.getByRole('button').evaluateAll(
+        (bs) => bs.map((b) => [b.textContent.trim(), b.getAttribute('aria-pressed')])));
+      assert.deepEqual(await pressed(mode), { Tela: 'true', 'Câmera': 'false' });
+      await mode.getByRole('button', { name: 'Câmera' }).click();
+      assert.deepEqual(await pressed(mode), { Tela: 'false', 'Câmera': 'true' });
+      await mode.getByRole('button', { name: 'Tela' }).click();
+      const quality = page.getByRole('group', { name: 'O que você vai mostrar' });
+      assert.deepEqual(await pressed(quality), { 'Jogo ou vídeo': 'true', 'Texto ou código': 'false' });
+
+      // O chat fica escondido até abrir sala: confere o nome acessível no DOM.
+      assert.equal(await page.getAttribute('#chat-input', 'aria-label'), 'Mensagem no chat');
+      assert.equal(await page.getAttribute('#chat-log', 'role'), 'log');
+    } finally {
+      await ctx.close();
+    }
+  });
+
   test('Apoiar o Blink abre a janela com o QR PIX e fecha', async () => {
     const page = await browser.newPage();
     try {
