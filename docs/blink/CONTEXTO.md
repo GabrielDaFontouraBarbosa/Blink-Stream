@@ -106,8 +106,9 @@ Node 22).
 **Fica com o Gabriel:**
 - ligar o TURN: a produção responde `turn: false`;
 - decidir se o `/live` anuncia só a própria sala;
-- Magalu Cloud (citada pelo GPT: R$ 34,99, no Brasil, egress sem cobrança
-  na tabela) versus Hetzner.
+- hospedagem: fica no Render por enquanto. Se pagar depois, comparar Magalu
+  Cloud (citada pelo GPT: R$ 34,99, no Brasil, egress sem cobrança na tabela)
+  com Hetzner.
 
 **Adiado da auditoria:**
 - fila do relay medida em ms;
@@ -135,7 +136,10 @@ Descartadas:
 - Discloud (não deu para confirmar WebSocket e banda; site exige plano
   alto).
 
-Migração ainda não feita.
+**Decisão do Gabriel (02/12/2026): a hospedagem fica no Render por enquanto.**
+A migração não foi feita. Os arquivos de `deploy/hetzner/` e o guia ficam
+prontos para quando ele quiser; servem para qualquer VPS Ubuntu, inclusive a
+Magalu Cloud.
 
 **Pendências fora do código:**
 - GitGuardian: `liz-massoterapia` tem um `.env` commitado num repositório
