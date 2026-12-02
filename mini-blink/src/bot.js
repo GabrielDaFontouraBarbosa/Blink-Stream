@@ -22,6 +22,7 @@ import {
 import { createBlinkClient, normalizeCode } from './blink.js';
 import { createStore } from './store.js';
 import { endedMessage, liveMessage, WATCH_PREFIX } from './messages.js';
+import { createEndLive } from './end-live.js';
 
 const DEFAULT_DATA_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'data');
 
@@ -65,17 +66,16 @@ export function startBot(env = process.env, { dataDir = DEFAULT_DATA_DIR } = {})
 
   const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
-  async function endLive(live) {
-    try {
+  // Só esquece o anúncio depois que o Discord confirmou a edição (ou a
+  // mensagem sumiu): end-live.js.
+  const endLive = createEndLive({
+    store,
+    async editEnded(live) {
       const channel = await client.channels.fetch(live.channelId);
       const message = await channel.messages.fetch(live.messageId);
       await message.edit(endedMessage({ ...live, endedAt: Date.now() }));
-    } catch (err) {
-      // Mensagem ou canal apagado, ou sem permissão: só esquece.
-      console.warn(`Não consegui atualizar o anúncio ${live.messageId}: ${err.message}`);
-    }
-    store.remove(live.messageId);
-  }
+    },
+  });
 
   // Posta o anúncio num canal e passa a acompanhar a sala. Usado pelo /live e
   // pelo botão "Mandar no Discord" do Blink (announce).
@@ -176,9 +176,13 @@ export function startBot(env = process.env, { dataDir = DEFAULT_DATA_DIR } = {})
 
   async function handleEncerrar(interaction) {
     const mine = store.byUser(interaction.user.id);
-    for (const live of mine) await endLive(live);
+    let done = 0;
+    for (const live of mine) if (await endLive(live)) done++;
+    const content = !mine.length ? 'Você não tem nenhuma live anunciada agora.'
+      : done < mine.length ? `O Discord não deixou editar ${mine.length - done === 1 ? 'um anúncio' : `${mine.length - done} anúncios`} agora. Tento de novo sozinho daqui a pouco.`
+      : `Pronto, ${mine.length === 1 ? 'anúncio encerrado' : `${mine.length} anúncios encerrados`}.`;
     await interaction.reply({
-      content: mine.length ? `Pronto, ${mine.length === 1 ? 'anúncio encerrado' : `${mine.length} anúncios encerrados`}.` : 'Você não tem nenhuma live anunciada agora.',
+      content,
       flags: MessageFlags.Ephemeral,
     });
   }
@@ -229,7 +233,8 @@ export function startBot(env = process.env, { dataDir = DEFAULT_DATA_DIR } = {})
     checking = true;
     try {
       for (const live of store.all()) {
-        if (Date.now() - live.startedAt > MAX_LIVE_MS) { await endLive(live); continue; }
+        // Encerramento que falhou antes: tenta de novo, sem olhar a sala.
+        if (live.ending || Date.now() - live.startedAt > MAX_LIVE_MS) { await endLive(live); continue; }
         const open = await blink.isOpen(live.code);
         if (open === true && live.closedChecks) store.update(live.messageId, { closedChecks: 0 });
         if (open === false) {
