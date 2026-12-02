@@ -1,0 +1,6 @@
+# HTTPS automático (Let's Encrypt) para o endereço em BLINK_HOST.
+# WebSocket (sinalização e relay do Discord) passa sem configuração extra.
+# O Caddy ignora o X-Forwarded-For que o visitante mandar e escreve o IP real.
+{$BLINK_HOST} {
+	reverse_proxy app:8080
+}

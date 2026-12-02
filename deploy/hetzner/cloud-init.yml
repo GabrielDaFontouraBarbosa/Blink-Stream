@@ -1,0 +1,11 @@
+#cloud-config
+# Cole no campo "Cloud config" ao criar o servidor na Hetzner (Ubuntu 24.04).
+# Instala Docker e git e baixa o Blink em /opt/blink.
+package_update: true
+packages:
+  - docker.io
+  - docker-compose-v2
+  - git
+runcmd:
+  - systemctl enable --now docker
+  - git clone https://github.com/GabrielDaFontouraBarbosa/Blink-Stream.git /opt/blink

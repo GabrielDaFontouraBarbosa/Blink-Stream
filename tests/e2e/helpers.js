@@ -96,8 +96,8 @@ export async function signUp(page, username) {
 // Abre a sala pela sinalização e começa a publicar no relay com uma fonte
 // sintética: canvas animado (alterna cores) e, opcionalmente, um tom de 440 Hz.
 // `forceNoCodec` simula um host sem nenhum codec de vídeo para o relay.
-export async function hostRelay(page, { audio = true, forceNoCodec = false } = {}) {
-  return page.evaluate(async ({ audio, forceNoCodec }) => {
+export async function hostRelay(page, { audio = true, forceNoCodec = false, audioChannels = 2 } = {}) {
+  return page.evaluate(async ({ audio, forceNoCodec, audioChannels }) => {
     if (forceNoCodec) {
       VideoEncoder.isConfigSupported = async () => ({ supported: false });
     }
@@ -133,7 +133,17 @@ export async function hostRelay(page, { audio = true, forceNoCodec = false } = {
       const osc = ac.createOscillator();
       osc.frequency.value = 440;
       const dst = ac.createMediaStreamDestination();
-      osc.connect(dst);
+      if (audioChannels > 2) {
+        // Fonte multicanal (ex.: 5.1): o tom só no canal central (índice 2).
+        dst.channelCount = audioChannels;
+        dst.channelCountMode = 'explicit';
+        dst.channelInterpretation = 'discrete';
+        const merger = ac.createChannelMerger(audioChannels);
+        osc.connect(merger, 0, 2);
+        merger.connect(dst);
+      } else {
+        osc.connect(dst);
+      }
       osc.start();
       tracks.push(...dst.stream.getAudioTracks());
     }
@@ -148,7 +158,7 @@ export async function hostRelay(page, { audio = true, forceNoCodec = false } = {
     window.__pub = createRelayPublisher({ log: (...a) => console.log('[relay]', ...a) });
     window.__pub.start({ stream, roomCode: room.roomCode, relayKey: room.relayKey });
     return { roomCode: room.roomCode, relayKey: room.relayKey };
-  }, { audio, forceNoCodec });
+  }, { audio, forceNoCodec, audioChannels });
 }
 
 export async function endHostRoom(page) {

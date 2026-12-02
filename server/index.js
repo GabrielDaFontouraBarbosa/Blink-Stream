@@ -11,13 +11,18 @@ import { createApp } from './src/app.js';
 import { attachSignaling, originAllowed } from './src/signaling.js';
 import { attachRelay } from './src/relay.js';
 import { closeDanglingStreams } from './src/hub.js';
-import { startMiniBot, stopMiniBot } from './src/minibot.js';
+import { getBot, startMiniBot, stopMiniBot } from './src/minibot.js';
+import { createAutoAnnounce } from './src/auto-announce.js';
+import { discordIdOf } from './src/discord.js';
+import { send } from './src/hub.js';
 
 await runMigrations();
 await closeDanglingStreams();
 
 const server = http.createServer(createApp());
-const wss = attachSignaling(server);
+const wss = attachSignaling(server, {
+  onRoomCreated: createAutoAnnounce({ discordIdOf, getBot, send }),
+});
 const relay = attachRelay(server, { originAllowed });
 
 server.listen(config.port, () => {

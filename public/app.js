@@ -492,6 +492,8 @@ const account = (function () {
     btn.hidden = !me || !discord.enabled;
     $('#discord-label').textContent = discord.linked ? 'Desconectar Discord' : 'Conectar Discord';
     btn.title = discord.linked ? 'Seu Discord está conectado' : 'Conecte pra mandar suas lives no Discord';
+    // "Avisar no Discord" só para quem vinculou e com o bot pronto pra postar.
+    $('#host-discord-opt').hidden = !(me && discord.linked && discord.announce);
   }
 
   $('#discord-btn').onclick = async () => {
@@ -670,6 +672,9 @@ const host = (function () {
   $('#host-guest-discord').onclick = () => account.signInDiscord().catch((err) => toast(err.message, 'err', 5000));
   $('#host-guest-login').onclick = () => account.open('login', 'Entre pra transmitir');
   audioEl.checked = prefs.read('audio', true);
+  const discordOptEl = $('#host-discord');
+  discordOptEl.checked = prefs.read('discord', true);
+  const wantsAnnounce = () => !$('#host-discord-opt').hidden && discordOptEl.checked;
 
   /* Qualidade. "Jogo ou vídeo" segura o FPS e deixa a resolução cair quando
      a rede aperta; "Texto ou código" segura a nitidez e sacrifica FPS — um
@@ -689,10 +694,10 @@ const host = (function () {
   const q = (m = mode) => (m === 'camera' ? QUALITY.camera : QUALITY[quality] || QUALITY.motion);
 
   function updateModeUI() {
-    document.querySelectorAll('[data-group="mode"] .seg')
-      .forEach((x) => x.classList.toggle('active', x.dataset.mode === mode));
-    document.querySelectorAll('[data-group="quality"] .seg')
-      .forEach((x) => x.classList.toggle('active', x.dataset.quality === quality));
+    // aria-pressed: o leitor de tela anuncia qual opção está escolhida.
+    const pick = (x, on) => { x.classList.toggle('active', on); x.setAttribute('aria-pressed', String(on)); };
+    document.querySelectorAll('[data-group="mode"] .seg').forEach((x) => pick(x, x.dataset.mode === mode));
+    document.querySelectorAll('[data-group="quality"] .seg').forEach((x) => pick(x, x.dataset.quality === quality));
     $('#host-quality-field').hidden = mode === 'camera';
     $('#host-quality-hint').textContent = QUALITY[quality].label;
     switchBtn.title = (mode === 'screen' ? 'Trocar pra câmera' : 'Trocar pra tela') + ' (S)';
@@ -863,7 +868,7 @@ const host = (function () {
     sock.onopen = () => {
       sock.send(JSON.stringify(resume
         ? { type: 'host-resume', roomCode, source: mode }
-        : { type: 'host-create-room', source: mode }));
+        : { type: 'host-create-room', source: mode, announce: wantsAnnounce() }));
       // Proxies (Railway incluso) matam WebSocket ocioso. Um ping leve segura.
       clearInterval(heartbeat);
       heartbeat = setInterval(() => sig({ type: 'ping' }), 20000);
@@ -887,6 +892,11 @@ const host = (function () {
           showLive();
           chat.attach(sock);
           chat.push('', 'Sala aberta. Manda o código pra galera.', true);
+          break;
+
+        case 'discord-announced':
+          if (!m.ok) toast(m.message || 'Não deu pra avisar no Discord agora.', 'err', 5000);
+          else if (!m.already) toast(m.channel ? `Live avisada no #${m.channel} do Discord.` : 'Live avisada no Discord.', 'ok', 4000);
           break;
 
         case 'room-resumed':
@@ -989,6 +999,7 @@ const host = (function () {
     startBtn.disabled = false;
 
     prefs.write('audio', wantAudio);
+    prefs.write('discord', discordOptEl.checked);
     await loadIce();
 
     const noAudio = wantAudio && mode !== 'camera' && !stream.getAudioTracks().length;

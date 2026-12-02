@@ -8,7 +8,7 @@ detalhado; este é o resumo operacional.
 
 ---
 
-## 1. Estado (atualizado em 23/11/2026)
+## 1. Estado (atualizado em 02/12/2026)
 
 **O que é:** Blink, live de tela/câmera para um grupo pequeno de amigos.
 Mídia por WebRTC (mesh P2P) no navegador; relay WebCodecs por WebSocket para
@@ -23,6 +23,7 @@ mesmo processo Node.
 | Peça | Onde |
 |---|---|
 | App + bot | Render (web service grátis, Docker), branch `master`, `https://streama-ai-mano.onrender.com` |
+| Repositório | `GabrielDaFontouraBarbosa/Blink-Stream` (renomeado de STREAMA-AI-MANO; o nome antigo redireciona) |
 | Banco | Neon (Postgres) |
 | Discord | App `1557862811047165992`, Activity com URL mapping `/` → host do Render, OAuth redirect `…/api/auth/callback/discord` |
 | Variáveis no Render | `DATABASE_URL`, `BETTER_AUTH_SECRET`, `PUBLIC_URL` (sem barra final), `MINI_BLINK_SECRET`, `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_GUILD_ID`, `DISCORD_LIVE_CHANNEL_ID`, opcional `SUPPORT_URL` |
@@ -43,8 +44,7 @@ mesmo processo Node.
   No merge com o PR #4 ficou a janela + o rodapé novo, com ícone em vez de
   emoji; E2E da janela em `tests/e2e/front.e2e.js`.
 
-**Em revisão — PR #4** (`claude/modest-dijkstra-zeqyy1`), melhorias pontuais
-do caderno 01:
+**PR #4** (mergeado, commit `5ccd8f9`), melhorias pontuais do caderno 01:
 - player da Activity: config por trilha, recuperação finita, avisos de
   "não suportado";
 - relay com histerese;
@@ -69,12 +69,77 @@ em `player-logic.js`); os contadores por etapa do áudio ficaram no código.
   fundo, estados vazios, "Navegador · N / Discord · N" na lista do host,
   reações, aviso de "sem áudio" antes de publicar;
 - tickets/`run_id`;
-- fila do bot no Postgres;
+- fila do bot no Postgres (o volume da Hetzner resolve só o disco efêmero);
 - recuperar senha (Resend; o Render grátis bloqueia SMTP);
 - editar `@` e excluir conta;
 - orçamento de upload;
 - build com hash/PWA;
 - observabilidade.
+
+**Auditoria externa (02/12/2026)** — branch `claude/compassionate-ride-4m7z72`,
+sem PR ainda. Pedido em `docs/blink/AUDITORIA_GPT.md`. A resposta do GPT
+rodou o app no commit `5ccd8f9`. Cada achado foi conferido aqui com teste
+antes de corrigir:
+
+| Achado | O que foi feito | Prova |
+|---|---|---|
+| `ws` 8.21.3 com aviso alto (GHSA-37g9) | `npm audit fix` sem `--force`: ws 8.23.1, better-auth 1.7.29, body-parser, zod, qs | audit do servidor sem alto/crítico; sobra esbuild do drizzle-kit (dev) e zod 3 no SDK da Activity (sem correção) |
+| Activity: imagem não volta depois de queda | vídeo aparece no 1º quadro de cada conexão (`viewer.js`) | E2E derruba o WS: antes, canvas escondido; depois, visível |
+| Fonte 5.1 muda no relay | downmix pela spec Web Audio (`public/audio-mix.js`) | E2E com 6 canais: antes 0 pacotes; 5 unitários da mistura |
+| Bot esquece o anúncio em qualquer erro de edição | `mini-blink/src/end-live.js`: só esquece com 10008/10003 ou depois de 10 tentativas | 4 testes; com a regra antiga, 2 falham |
+| Contraste e leitor de tela | `--live` #d13438 (4,93:1), `aria-pressed`, chat com nome e `role="log"` | unitário de contraste com controle de 3,91:1; E2E por `getByRole` |
+
+**Pedido do Gabriel, feito:** "Avisar no Discord" (marcado por padrão, só
+com Discord vinculado). Ao abrir a sala, o bot posta sozinho
+(`server/src/auto-announce.js`, gancho `onRoomCreated` da sinalização).
+Testado com navegador e sinalização reais; o bot real postando no Discord
+não foi testado.
+
+**Também neste branch:**
+- README de portfólio e `docs/blink/demo.gif`;
+- a suíte do relay usa uma conta só (o 6º cadastro batia no limite de 5
+  por minuto).
+
+Totais: unitários 42 + 9 e E2E 22/22, aqui (Chromium do Playwright 1.63,
+Node 22).
+
+**Fica com o Gabriel:**
+- ligar o TURN: a produção responde `turn: false`;
+- decidir se o `/live` anuncia só a própria sala;
+- hospedagem: fica no Render por enquanto. Se pagar depois, comparar Magalu
+  Cloud (citada pelo GPT: R$ 34,99, no Brasil, egress sem cobrança na tabela)
+  com Hetzner.
+
+**Adiado da auditoria:**
+- fila do relay medida em ms;
+- sincronia áudio/vídeo;
+- CSP da Activity em modo relatório;
+- texto de privacidade/LGPD (o art. 4º, I pode isentar uso particular,
+  mas o app é público);
+- divisão do `app.js`.
+
+**Hospedagem paga:** o Gabriel escolheu a **Hetzner CX23 na Alemanha**
+(~€ 5,99/mês, ≈ R$ 38–40 com IOF, 20 TB; valores de busca, não da página
+oficial). Passo a passo em `docs/blink/DEPLOY_HETZNER.md`; arquivos em
+`deploy/hetzner/` (compose com app + Caddy, sem porta do app para fora).
+
+Testado aqui:
+- o limite de login atrás do Caddy segura IP forjado (bloqueia na 11ª
+  tentativa; direto no app, sem Caddy, não bloqueia — controle);
+- o WebSocket passa pelo Caddy.
+
+Não testado: o servidor real e o HTTPS com `sslip.io`.
+
+Descartadas:
+- Hetzner EUA (subiu para ~US$ 20 em 06/2026);
+- Vercel (WebSocket com limite de 5–13 min, sem processo 24 h);
+- Discloud (não deu para confirmar WebSocket e banda; site exige plano
+  alto).
+
+**Decisão do Gabriel (02/12/2026): a hospedagem fica no Render por enquanto.**
+A migração não foi feita. Os arquivos de `deploy/hetzner/` e o guia ficam
+prontos para quando ele quiser; servem para qualquer VPS Ubuntu, inclusive a
+Magalu Cloud.
 
 **Pendências fora do código:**
 - GitGuardian: `liz-massoterapia` tem um `.env` commitado num repositório

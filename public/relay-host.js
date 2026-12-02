@@ -13,6 +13,8 @@
    requestAnimationFrame/timers, que o navegador congela.
    ═══════════════════════════════════════════════════════════ */
 
+import { downmixToStereo } from './audio-mix.js';
+
 const MAX_W = 1280;
 const MAX_H = 720;
 const FPS = 30;
@@ -30,6 +32,28 @@ const VIDEO_CANDIDATES = [
   { codec: 'vp8' },
   { codec: 'vp09.00.10.08' },
 ];
+
+// AudioData multicanal → AudioData estéreo, mesmo timestamp.
+function toStereo(data) {
+  const planes = [];
+  for (let ch = 0; ch < data.numberOfChannels; ch++) {
+    const p = new Float32Array(data.numberOfFrames);
+    data.copyTo(p, { planeIndex: ch, format: 'f32-planar' });
+    planes.push(p);
+  }
+  const [L, R] = downmixToStereo(planes);
+  const out = new Float32Array(L.length * 2);
+  out.set(L, 0);
+  out.set(R, L.length);
+  return new AudioData({
+    format: 'f32-planar',
+    sampleRate: data.sampleRate,
+    numberOfFrames: data.numberOfFrames,
+    numberOfChannels: 2,
+    timestamp: data.timestamp,
+    data: out,
+  });
+}
 
 export function relaySupported() {
   return typeof VideoEncoder !== 'undefined' && typeof MediaStreamTrackProcessor !== 'undefined';
@@ -76,7 +100,7 @@ export function createRelayPublisher({ onViewers = () => {}, log = () => {} } = 
   let audioCfg = null;
   const notes = new Map(); // trilha → aviso de "não consigo mandar" (reenviado ao reconectar)
   // Contadores por etapa (diagnóstico: onde a mídia para, se parar).
-  const counters = { videoChunks: 0, audioFrames: 0, audioChunks: 0, audioDropped: 0, audioEncoderErrors: 0 };
+  const counters = { videoChunks: 0, audioFrames: 0, audioInputChannels: 0, audioDownmixed: 0, audioChunks: 0, audioDropped: 0, audioEncoderErrors: 0 };
 
   const open = () => ws && ws.readyState === WebSocket.OPEN;
 
@@ -213,6 +237,7 @@ export function createRelayPublisher({ onViewers = () => {}, log = () => {} } = 
         const { value: data, done } = await reader.read();
         if (done || !s.alive) { data?.close(); break; }
         counters.audioFrames++;
+        counters.audioInputChannels = data.numberOfChannels;
         if (!encoder) {
           const cfg = {
             codec: 'opus',
@@ -235,9 +260,11 @@ export function createRelayPublisher({ onViewers = () => {}, log = () => {} } = 
           audioCfg = { codec: 'opus', sampleRate: cfg.sampleRate, numberOfChannels: cfg.numberOfChannels };
           sendConfig();
         }
-        if (data.numberOfChannels > 2) { data.close(); continue; } // 5.1 etc.: raro, ignora
-        encoder.encode(data);
-        data.close();
+        // 5.1 e afins: mistura em estéreo antes do Opus (audio-mix.js).
+        const input = data.numberOfChannels > 2 ? toStereo(data) : data;
+        if (input !== data) { counters.audioDownmixed++; data.close(); }
+        encoder.encode(input);
+        input.close();
       }
     } catch (e) {
       if (s.alive) log('relay: áudio parou', e.message);

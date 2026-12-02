@@ -16,6 +16,7 @@ import { getIceServers, turnConfigured } from './turn.js';
 import { isRoomOpen } from './signaling.js';
 import * as discord from './discord.js';
 import { getBot } from './minibot.js';
+import { ANNOUNCE_ERRORS } from './auto-announce.js';
 import { requestIp } from './client-ip.js';
 import { discoveryLimit } from './limits.js';
 import { securityHeaders } from './security-headers.js';
@@ -135,14 +136,7 @@ export function createApp() {
 
   // Botão "Mandar no Discord": o bot posta a live de quem está transmitindo
   // no canal de lives do servidor, em nome da conta do Discord vinculada.
-  const ANNOUNCE_ERRORS = {
-    not_live: [409, 'Você não está transmitindo agora.'],
-    not_linked: [400, 'Conecte sua conta do Discord primeiro.'],
-    bot_offline: [503, 'O bot do Discord está desligado agora.'],
-    no_channel: [503, 'O canal de lives do Discord não está configurado.'],
-    not_member: [403, 'Sua conta do Discord não está no servidor das lives.'],
-    no_permission: [503, 'O bot não tem permissão pra postar no canal de lives.'],
-  };
+  // (Ao abrir a sala o anúncio também sai sozinho: auto-announce.js.)
   app.post('/api/discord/announce', requireAuth, wrap(async (req, res) => {
     const fail = (code, extra) => {
       const [status, message] = ANNOUNCE_ERRORS[code] ?? [500, 'Não deu pra mandar agora.'];

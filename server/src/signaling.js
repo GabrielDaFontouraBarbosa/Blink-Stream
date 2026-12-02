@@ -79,7 +79,11 @@ export function originAllowed(req) {
   } catch { return false; }
 }
 
-export function attachSignaling(httpServer) {
+// onRoomCreated: chamado quando uma sala nova abre (anúncio no Discord).
+let hooks = { onRoomCreated: null };
+
+export function attachSignaling(httpServer, { onRoomCreated = null } = {}) {
+  hooks = { onRoomCreated };
   const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
 
   httpServer.on('upgrade', async (req, socket, head) => {
@@ -200,6 +204,11 @@ async function handle(ws, msg) {
       ws.roomCode = roomCode;
       hub.send(ws, { type: 'room-created', roomCode, links: roomLinks(roomCode, ws.user), relayKey: relayKey(roomCode) });
       await hub.goLive(ws.user, roomCode, msg.source === 'camera' ? 'camera' : 'screen');
+      // "Avisar no Discord" marcado: o bot posta sem segurar a sala.
+      if (msg.announce === true && hooks.onRoomCreated) {
+        hooks.onRoomCreated({ user: ws.user, code: roomCode, ws })
+          .catch((err) => console.warn('Anúncio automático:', err.message));
+      }
       break;
     }
 
