@@ -86,9 +86,25 @@ lendo o código, ainda não testadas:
 - `lives.json` do bot em disco efêmero;
 - restos do Railway.
 
-O Gabriel vai pagar hospedagem. Recomendação: Fly.io em São Paulo,
-porque a banda do relay do Discord (~0,94 GB por viewer por hora) é o
-custo. Preços vêm de busca, não da página oficial; conferir antes.
+**Hospedagem paga:** o Gabriel escolheu a **Hetzner CX23 na Alemanha**
+(~€ 5,99/mês, ≈ R$ 38–40 com IOF, 20 TB; valores de busca, não da página
+oficial). Passo a passo em `docs/blink/DEPLOY_HETZNER.md`; arquivos em
+`deploy/hetzner/` (compose com app + Caddy, sem porta do app para fora).
+
+Testado aqui:
+- o limite de login atrás do Caddy segura IP forjado (bloqueia na 11ª
+  tentativa; direto no app, sem Caddy, não bloqueia — controle);
+- o WebSocket passa pelo Caddy.
+
+Não testado: o servidor real e o HTTPS com `sslip.io`.
+
+Descartadas:
+- Hetzner EUA (subiu para ~US$ 20 em 06/2026);
+- Vercel (WebSocket com limite de 5–13 min, sem processo 24 h);
+- Discloud (não deu para confirmar WebSocket e banda; site exige plano
+  alto).
+
+Migração ainda não feita.
 
 **Pendências fora do código:**
 - GitGuardian: `liz-massoterapia` tem um `.env` commitado num repositório

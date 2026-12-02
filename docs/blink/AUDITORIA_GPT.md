@@ -339,19 +339,19 @@ no Discord × 3 h/dia × 30 dias ≈ **255 GB/mês** de saída.
 |---|---|---|---|---|
 | Render Starter (onde já está) | US$ 7/mês | Busca indica 5 GB incluídos no workspace Hobby e US$ 0,15/GB extra (≈ US$ 37 a mais no exemplo) | Zero migração; acaba o "se cutucar" | Banda cara; disco efêmero; sem região no Brasil |
 | Fly.io em São Paulo (`gru`) | ~US$ 5–11/mês a máquina | US$ 0,04/GB na América do Sul (≈ US$ 10 no exemplo) | Servidor no Brasil (menos atraso no relay); já tem Dockerfile; volume persistente | Cobra por uso; CLI `flyctl` |
-| Hetzner Cloud (VPS, Ashburn/EUA) | ~€ 5–7/mês | 1 TB ou mais incluído nos EUA; ~€ 1/TB extra | Mais barato e previsível; disco persistente; dá para rodar TURN próprio | Você cuida do servidor (atualizações, firewall); ~120 ms até o Brasil |
+| Hetzner Cloud CX23 (VPS, Alemanha) — **escolhida** | € 5,99/mês com IPv4 (≈ R$ 38–40 com IOF) | 20 TB incluídos na Europa | Mais barato e previsível; disco persistente; sem dormir | Você cuida do servidor; ~200 ms até o Brasil (só pesa no relay do Discord) |
+| Hetzner nos EUA (Ashburn) | ~US$ 20/mês o menor (CPX11), após o aumento de 15/06/2026 | 1–5 TB | Mais perto do Brasil que a Alemanha | Ficou caro |
+| Vercel | — | — | — | Não serve: WebSocket cai no limite da função (5–13 min) e não há processo 24 h para o bot e as salas em memória |
+| Discloud | não confirmado | não confirmado | Brasileira, cobra em real, feita para bot | Site exige plano Platinum/Diamond; a doc vista não diz se aceita WebSocket nem o limite de banda |
 
-**Recomendação do Claude:** **Fly.io na região São Paulo (`gru`)**, com
-1 máquina `shared-cpu-1x` de 512 MB–1 GB e um volume pequeno para o bot.
-Motivo: é o único dos três com servidor no Brasil (o relay do Discord fica
-mais rápido), o custo cresce com o uso real em vez de estourar como a banda
-do Render, e continua sendo "plataforma" (sem administrar Linux), que é o
-jeito que o Gabriel trabalha. Se o uso do Discord crescer muito, a Hetzner
-vira a opção mais barata. O Neon continua como banco.
+**Decisão (02/12/2026):** o Gabriel escolheu a **Hetzner CX23 na Alemanha**.
+O passo a passo está em `docs/blink/DEPLOY_HETZNER.md` e os arquivos em
+`deploy/hetzner/`. A Fly.io em São Paulo fica como alternativa se o atraso do
+relay do Discord incomodar. O Neon continua como banco.
 
 **Não verificado:** todos os preços acima vêm de resultados de busca de
 dezembro/2026, não das páginas oficiais. **Antes de pagar:** conferir em
-`fly.io/docs/about/pricing`, `render.com/pricing` e no painel do Render
+`hetzner.com/cloud`, `fly.io/docs/about/pricing`, `render.com/pricing` e no painel do Render
 (**Billing → Bandwidth**) quanto o Blink já usa por mês hoje. Esse número
 real decide.
 

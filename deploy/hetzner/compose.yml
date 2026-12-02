@@ -1,0 +1,51 @@
+# Blink na Hetzner (ou qualquer VPS com Docker): app + Caddy (HTTPS automático).
+# O banco continua no Neon (DATABASE_URL no .env). Guia: docs/blink/DEPLOY_HETZNER.md
+#
+#   cd /opt/blink/deploy/hetzner
+#   cp .env.example .env && nano .env     # preencher
+#   docker compose up -d --build
+#
+# Segurança: o app NÃO publica porta. Só o Caddy fala com ele, então o
+# X-Forwarded-For que o app lê é sempre o que o Caddy escreveu (limite de
+# login por IP). Publicar a 8080 permitiria forjar esse cabeçalho.
+
+name: blink
+
+services:
+  app:
+    build: ../..
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: 8080
+      PUBLIC_URL: https://${BLINK_HOST}
+      # Anúncios do bot (lives.json) em disco que sobrevive a redeploy.
+      MINI_BLINK_DATA_DIR: /data
+    volumes:
+      - bot-data:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/version').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [app]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      BLINK_HOST: ${BLINK_HOST}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  bot-data:
+  caddy-data:
+  caddy-config:
