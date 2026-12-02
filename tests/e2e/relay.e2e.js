@@ -10,10 +10,17 @@ import {
 describe('relay da Activity', { skip: skipReason }, () => {
   let server;
   let browser;
+  let hostLogin; // uma conta só: o cadastro tem limite de 5 por minuto por IP
 
   before(async () => {
     server = await startServer();
     browser = await launchBrowser();
+    const ctx = await browser.newContext();
+    const page = await ctx.newPage();
+    await page.goto(server.base + '/');
+    assert.equal(await signUp(page, uniqueUser('relay')), 200);
+    hostLogin = await ctx.storageState();
+    await ctx.close();
   });
   after(async () => {
     await browser?.close();
@@ -21,12 +28,11 @@ describe('relay da Activity', { skip: skipReason }, () => {
   });
 
   async function newHost(opts) {
-    const ctx = await browser.newContext();
+    const ctx = await browser.newContext({ storageState: hostLogin });
     const page = await ctx.newPage();
     const logs = [];
     page.on('console', (m) => { if (m.text().includes('[relay]')) logs.push(m.text()); });
     await page.goto(server.base + '/');
-    assert.equal(await signUp(page, uniqueUser('relay')), 200);
     const room = await hostRelay(page, opts);
     return { ctx, page, room, logs };
   }
@@ -111,6 +117,27 @@ describe('relay da Activity', { skip: skipReason }, () => {
     } finally {
       await endHostRoom(host.page);
       await ctx.close();
+      await host.ctx.close();
+    }
+  });
+
+  test('fonte 5.1 (6 canais): o áudio chega no Discord em estéreo', async () => {
+    const host = await newHost({ audio: true, audioChannels: 6 });
+    const viewer = await newViewer(host.room.roomCode);
+    const pub = () => host.page.evaluate(() => window.__pub?.stats);
+    try {
+      await viewer.page.waitForFunction(() => window.__miniBlink?.videoFrames > 5, null, { timeout: 20000 });
+      await host.page.waitForTimeout(2000);
+      const s = await pub();
+      assert.ok(s.audioFrames > 0, `a fonte não entregou áudio: ${JSON.stringify(s)}`);
+      assert.equal(s.audioInputChannels, 6, 'a fonte de teste tem 6 canais');
+      assert.ok(s.audioChunks > 20, `pacotes de áudio enviados: ${s.audioChunks} (fonte com ${s.audioInputChannels} canais)`);
+      assert.equal(s.audioCfg?.numberOfChannels, 2);
+      const v = await stats(viewer.page);
+      assert.ok(v.audioPackets > 20, `pacotes de áudio no viewer: ${v.audioPackets}`);
+    } finally {
+      await endHostRoom(host.page);
+      await viewer.ctx.close();
       await host.ctx.close();
     }
   });
