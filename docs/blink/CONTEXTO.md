@@ -98,9 +98,18 @@ não foi testado.
 **Também neste branch:**
 - README de portfólio e `docs/blink/demo.gif`;
 - a suíte do relay usa uma conta só (o 6º cadastro batia no limite de 5
-  por minuto).
+  por minuto);
+- efeitos de movimento (pedido do Gabriel): fundo que se mexe devagar, capa
+  e console entrando, logo piscando, luz que segue o mouse no console
+  (`public/motion.js`, só com mouse), brilho no botão principal, pulso no
+  "ao vivo", contador de quem assiste pulando e mensagem do chat entrando.
+  Tudo some com "reduzir movimento" do sistema. E2E confere as animações
+  rodando, a luz, o pulo e zero violação de CSP; o controle com
+  `reducedMotion: 'reduce'` não tem nenhuma. `sw.js` agora guarda
+  `relay-host.js`, `audio-mix.js` e `motion.js` (faltavam: offline quebrava).
+  Não testado: celular fraco (desempenho) e aparelho de verdade.
 
-Totais: unitários 42 + 9 e E2E 22/22, aqui (Chromium do Playwright 1.63,
+Totais: unitários 42 + 9 e E2E 23/23, aqui (Chromium do Playwright 1.63,
 Node 22).
 
 **Fica com o Gabriel:**
