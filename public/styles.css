@@ -181,7 +181,7 @@ img, video { max-width: 100%; }
   border-radius: var(--r); border: 1px solid transparent;
   cursor: pointer; text-decoration: none; white-space: nowrap;
   background: transparent; color: var(--txt);
-  transition: background-color .15s var(--ease), border-color .15s var(--ease), color .15s var(--ease);
+  transition: background-color .15s var(--ease), border-color .15s var(--ease), color .15s var(--ease), transform .12s var(--ease);
 }
 .btn:disabled { opacity: .4; pointer-events: none; }
 
@@ -295,6 +295,7 @@ body.signed-in:not(.in-room) .page { grid-template-columns: minmax(0, 560px); ju
 .console-wrap { scroll-margin-top: 80px; min-width: 0; }
 
 .console {
+  position: relative;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--r-card);
@@ -733,6 +734,76 @@ body.in-room .stage { max-height: calc(100svh - 250px); }
   .ctrlbar .btn { flex: 1; }
   .ctrl-spacer { display: none; }
 }
+
+/* ── Movimento ──────────────────────────────────────────────
+   Tudo em transform/opacity (a placa de vídeo anima sem refazer o layout).
+   Com "reduzir movimento" no sistema, a regra logo abaixo desliga tudo e o
+   motion.js nem liga a luz que segue o mouse. */
+
+/* Fundo vivo: duas luzes (teal e lilás) andando devagar atrás da página. */
+body::before {
+  content: ''; position: fixed; inset: -25%; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(38% 32% at 22% 28%, rgba(27, 163, 179, .16), transparent 70%),
+    radial-gradient(34% 30% at 78% 18%, rgba(185, 168, 255, .11), transparent 70%),
+    radial-gradient(30% 28% at 60% 82%, rgba(255, 95, 168, .06), transparent 70%);
+  animation: drift 32s ease-in-out infinite alternate;
+  will-change: transform;
+}
+@keyframes drift {
+  from { transform: translate3d(-3%, -2%, 0) rotate(0deg) scale(1); }
+  to   { transform: translate3d(3%, 2%, 0) rotate(8deg) scale(1.08); }
+}
+/* Na sala, o fundo acalma: a atenção é do vídeo. */
+body.in-room::before { opacity: .45; }
+
+/* Entrada: título e texto sobem, o painel aparece do desfoque (sem mudar de
+   lugar: a posição do botão é medida logo na abertura). */
+.hero > * { animation: rise .6s var(--ease) both; }
+.hero > :nth-child(2) { animation-delay: .08s; }
+.console-wrap { animation: focus-in .7s var(--ease) .14s both; }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes focus-in { from { opacity: 0; filter: blur(8px); } to { opacity: 1; filter: none; } }
+
+/* A marca pisca de vez em quando, e na hora quando o mouse passa. */
+.brand-mark { animation: mark-blink 7s ease-in-out 2s infinite; transform-origin: center; }
+.brand:hover .brand-mark { animation: mark-blink-now .32s ease-in-out; }
+@keyframes mark-blink { 0%, 95%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.08); } }
+@keyframes mark-blink-now { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(.08); } }
+
+/* Luz que segue o mouse no painel (posição vem do motion.js). */
+.console::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 0%), rgba(40, 207, 226, .07), transparent 60%);
+  opacity: 0; transition: opacity .3s var(--ease);
+}
+.console.lit::after { opacity: 1; }
+
+/* Botões: o principal ganha um brilho que passa; todos afundam no clique. */
+.btn:active { transform: scale(.97); }
+.btn-solid { position: relative; overflow: hidden; isolation: isolate; }
+.btn-solid::after {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, .35) 50%, transparent 65%);
+  transform: translateX(-120%);
+}
+.btn-solid:hover::after { transform: translateX(120%); transition: transform .7s var(--ease); }
+
+/* AO VIVO: um anel sai do ponto, como sinal no ar. */
+.live-dot, .pill[data-state="live"] .pill-dot, .friend-dot[data-status="live"] { position: relative; }
+.live-dot::after, .pill[data-state="live"] .pill-dot::after, .friend-dot[data-status="live"]::after {
+  content: ''; position: absolute; inset: 0; border-radius: 50%;
+  box-shadow: 0 0 0 1.5px var(--live); animation: ring 1.6s ease-out infinite;
+}
+@keyframes ring { from { transform: scale(1); opacity: .8; } to { transform: scale(3.2); opacity: 0; } }
+
+/* Contador de quem assiste pula quando muda (classe .bump pelo motion.js). */
+.bump { display: inline-block; animation: bump .45s var(--ease); }
+@keyframes bump { 0% { transform: scale(1); } 35% { transform: scale(1.45); color: var(--teal-up); } 100% { transform: scale(1); } }
+
+/* Mensagem nova no chat entra deslizando. */
+.chat-log li { animation: msg-in .25s var(--ease) both; }
+@keyframes msg-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

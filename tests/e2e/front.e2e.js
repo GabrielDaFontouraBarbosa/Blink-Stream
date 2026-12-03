@@ -94,6 +94,56 @@ describe('front do site', { skip: skipReason }, () => {
     }
   });
 
+  test('movimento: fundo, marca e luz do mouse rodam; com "reduzir movimento", nada fica rodando', async () => {
+    // O que está animando sem fim agora (fundo, piscada da marca, anel do ao vivo…).
+    const running = (page) => page.evaluate(() => document.getAnimations()
+      .filter((a) => a.playState === 'running' && a.effect?.getTiming().iterations === Infinity)
+      .map((a) => a.animationName).sort());
+    const probe = async (reducedMotion) => {
+      const ctx = await browser.newContext({ reducedMotion });
+      const page = await ctx.newPage();
+      await page.addInitScript(() => {
+        window.__csp = [];
+        document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(e.violatedDirective));
+      });
+      try {
+        await page.goto(server.base + '/');
+        await page.waitForTimeout(400);
+        const anims = await running(page);
+        const box = await page.locator('.console').boundingBox();
+        await page.mouse.move(box.x + 40, box.y + 30);
+        await page.mouse.move(box.x + 120, box.y + 60);
+        await page.waitForTimeout(100);
+        const light = await page.evaluate(() => {
+          const c = document.querySelector('.console');
+          return { lit: c.classList.contains('lit'), mx: c.style.getPropertyValue('--mx') };
+        });
+        const bumped = await page.evaluate(async () => {
+          const { bump } = await import('/motion.js');
+          const el = document.createElement('span');
+          document.body.append(el);
+          bump(el);
+          return el.classList.contains('bump');
+        });
+        return { anims, light, bumped, csp: await page.evaluate(() => window.__csp) };
+      } finally {
+        await ctx.close();
+      }
+    };
+
+    const normal = await probe('no-preference');
+    assert.ok(normal.anims.includes('drift'), `fundo parado: ${normal.anims}`);
+    assert.ok(normal.anims.includes('mark-blink'), `marca não pisca: ${normal.anims}`);
+    assert.deepEqual(normal.light, { lit: true, mx: '120px' }, 'luz não seguiu o mouse');
+    assert.equal(normal.bumped, true);
+    assert.deepEqual(normal.csp, [], 'efeito violou a CSP');
+
+    const reduced = await probe('reduce');
+    assert.deepEqual(reduced.anims, [], `com "reduzir movimento" ainda roda: ${reduced.anims}`);
+    assert.deepEqual(reduced.light, { lit: false, mx: '' });
+    assert.equal(reduced.bumped, false);
+  });
+
   test('Apoiar o Blink abre a janela com o QR PIX e fecha', async () => {
     const page = await browser.newPage();
     try {

@@ -2,7 +2,9 @@
 
 Bot do Discord que leva a live do Blink pro servidor:
 
-- `/live codigo:AB12CD` posta o anúncio no canal com dois botões:
+- `/live codigo:AB12CD` posta o anúncio da **sua** sala no canal (o bot
+  confere no Blink que o Discord de quem mandou é o vinculado à conta que abriu
+  a sala; precisa do `MINI_BLINK_SECRET`). O anúncio tem dois botões:
   - **Assistir aqui no Discord**: abre uma tela (Activity) dentro do próprio
     Discord, com a live rodando;
   - **Abrir no navegador**: o Blink normal.

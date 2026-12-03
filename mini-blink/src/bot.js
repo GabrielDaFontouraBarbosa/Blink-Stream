@@ -3,7 +3,7 @@
 // startBot(env) liga o bot. Roda sozinho (npm start, src/index.js) ou dentro
 // do servidor do Blink (server/index.js), pra ficar no ar 24h no Render.
 //
-//   /live codigo:AB12CD [titulo:...]  → posta o anúncio com o botão "Assistir"
+//   /live codigo:AB12CD [titulo:...]  → posta o anúncio da SUA sala com o botão "Assistir"
 //   /encerrar                          → marca suas lives como encerradas
 //
 // O bot checa o Blink de tempos em tempos e, quando a sala fecha, troca o
@@ -23,6 +23,7 @@ import { createBlinkClient, normalizeCode } from './blink.js';
 import { createStore } from './store.js';
 import { endedMessage, liveMessage, WATCH_PREFIX } from './messages.js';
 import { createEndLive } from './end-live.js';
+import { liveOwnerCheck, liveOwnerMessage } from './live-owner.js';
 
 const DEFAULT_DATA_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'data');
 
@@ -47,7 +48,7 @@ export function startBot(env = process.env, { dataDir = DEFAULT_DATA_DIR } = {})
   const commands = [
     new SlashCommandBuilder()
       .setName('live')
-      .setDescription('Anuncia sua live do Blink neste canal')
+      .setDescription('Anuncia a sua live do Blink neste canal')
       .addStringOption((o) => o.setName('codigo').setDescription('Código da sala (ex.: AB12CD) ou o link /s/...').setRequired(true))
       .addStringOption((o) => o.setName('titulo').setDescription('Do que é a live?').setMaxLength(200)),
     new SlashCommandBuilder()
@@ -152,10 +153,9 @@ export function startBot(env = process.env, { dataDir = DEFAULT_DATA_DIR } = {})
     // O Blink pode estar dormindo (plano grátis): a checagem pode passar de 3s.
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-    const open = await blink.isOpen(code);
-    if (open === false) {
-      return interaction.editReply(`A sala \`${code}\` não está no ar. Comece a transmitir no Blink e mande o comando de novo.`);
-    }
+    // Só a própria sala: o Blink diz qual Discord está vinculado a quem abriu.
+    const check = liveOwnerCheck(await blink.ownerOf(code), interaction.user.id);
+    if (check !== 'ok') return interaction.editReply(liveOwnerMessage(check, code));
 
     try {
       await publish(interaction.channel, {
@@ -169,9 +169,7 @@ export function startBot(env = process.env, { dataDir = DEFAULT_DATA_DIR } = {})
       return interaction.editReply('Não consegui postar neste canal. O bot precisa de **Ver canal**, **Enviar mensagens** e **Inserir links** aqui.');
     }
 
-    await interaction.editReply(open === null
-      ? `Anunciado! (O Blink não respondeu agora, mas o link já está no canal.)`
-      : 'Anunciado! Quando a sala fechar, o anúncio vira "live encerrada" sozinho.');
+    await interaction.editReply('Anunciado! Quando a sala fechar, o anúncio vira "live encerrada" sozinho.');
   }
 
   async function handleEncerrar(interaction) {

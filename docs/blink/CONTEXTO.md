@@ -8,7 +8,7 @@ detalhado; este é o resumo operacional.
 
 ---
 
-## 1. Estado (atualizado em 02/12/2026)
+## 1. Estado (atualizado em 03/12/2026)
 
 **O que é:** Blink, live de tela/câmera para um grupo pequeno de amigos.
 Mídia por WebRTC (mesh P2P) no navegador; relay WebCodecs por WebSocket para
@@ -76,8 +76,8 @@ em `player-logic.js`); os contadores por etapa do áudio ficaram no código.
 - build com hash/PWA;
 - observabilidade.
 
-**Auditoria externa (02/12/2026)** — branch `claude/compassionate-ride-4m7z72`,
-sem PR ainda. Pedido em `docs/blink/AUDITORIA_GPT.md`. A resposta do GPT
+**Auditoria externa (02/12/2026)** — **PR #6, mergeado** (squash `99d56b0`).
+Pedido em `docs/blink/AUDITORIA_GPT.md`. A resposta do GPT
 rodou o app no commit `5ccd8f9`. Cada achado foi conferido aqui com teste
 antes de corrigir:
 
@@ -95,17 +95,39 @@ com Discord vinculado). Ao abrir a sala, o bot posta sozinho
 Testado com navegador e sinalização reais; o bot real postando no Discord
 não foi testado.
 
+**PR #7** (aberto, branch `claude/compassionate-ride-4m7z72`; os itens
+"efeitos de movimento" e "`/live` só a própria sala" abaixo. O resto desta
+lista já entrou no PR #6). O conflito com o `master` veio do squash do
+PR #6: resolvido com merge `-s ours`, porque o `master` era igual ao
+`ed06b6b` do branch.
+
 **Também neste branch:**
 - README de portfólio e `docs/blink/demo.gif`;
 - a suíte do relay usa uma conta só (o 6º cadastro batia no limite de 5
-  por minuto).
+  por minuto);
+- efeitos de movimento (pedido do Gabriel): fundo que se mexe devagar, capa
+  e console entrando, logo piscando, luz que segue o mouse no console
+  (`public/motion.js`, só com mouse), brilho no botão principal, pulso no
+  "ao vivo", contador de quem assiste pulando e mensagem do chat entrando.
+  Tudo some com "reduzir movimento" do sistema. E2E confere as animações
+  rodando, a luz, o pulo e zero violação de CSP; o controle com
+  `reducedMotion: 'reduce'` não tem nenhuma. `sw.js` agora guarda
+  `relay-host.js`, `audio-mix.js` e `motion.js` (faltavam: offline quebrava).
+  Não testado: celular fraco (desempenho) e aparelho de verdade;
+- `/live` só anuncia a própria sala (decisão do Gabriel, 03/12/2026): o bot
+  pergunta ao Blink (`/api/discord/owner/:code`, só com `MINI_BLINK_SECRET`)
+  qual Discord está vinculado a quem abriu a sala e recusa se não for quem
+  mandou o comando, se o dono não vinculou o Discord ou se o Blink não
+  respondeu (`mini-blink/src/live-owner.js`). E2E com servidor e Postgres
+  reais: dono passa, outra pessoa não, sem segredo dá 401. Controles: com a
+  regra antiga e sem checar o segredo, o teste falha. O bot real no Discord
+  não foi testado.
 
-Totais: unitários 42 + 9 e E2E 22/22, aqui (Chromium do Playwright 1.63,
+Totais: unitários 42 + 12 e E2E 24/24, aqui (Chromium do Playwright 1.63,
 Node 22).
 
 **Fica com o Gabriel:**
 - ligar o TURN: a produção responde `turn: false`;
-- decidir se o `/live` anuncia só a própria sala;
 - hospedagem: fica no Render por enquanto. Se pagar depois, comparar Magalu
   Cloud (citada pelo GPT: R$ 34,99, no Brasil, egress sem cobrança na tabela)
   com Hetzner.

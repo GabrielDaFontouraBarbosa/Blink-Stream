@@ -37,6 +37,11 @@ export function isRoomOpen(code) {
   return rooms.has(String(code ?? '').toUpperCase());
 }
 
+// Conta do Blink que abriu a sala (null se ela não está no ar).
+export function roomHostOf(code) {
+  return rooms.get(String(code ?? '').toUpperCase())?.hostUserId ?? null;
+}
+
 function makeRoomCode() {
   let code;
   do { code = crypto.randomBytes(3).toString('hex').toUpperCase(); } while (rooms.has(code));

@@ -6,6 +6,7 @@
    ═══════════════════════════════════════════════════════════ */
 
 import { createRelayPublisher } from './relay-host.js';
+import { bump, spotlight } from './motion.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -553,6 +554,7 @@ const account = (function () {
 })();
 
 await account.load();
+spotlight(document.querySelector('.console'));
 // Sem conta: pede login logo de cara — menos quando chegou por link de sala,
 // que dá pra assistir sem conta.
 // Conta é opcional: o login só abre quando a ação precisa dele (transmitir,
@@ -770,6 +772,7 @@ const host = (function () {
   function renderViewers() {
     showLive();
     listEl.innerHTML = '';
+    if (countEl.textContent !== String(peers.size)) bump(countEl);
     countEl.textContent = String(peers.size);
     if (!peers.size) {
       const li = document.createElement('li');
