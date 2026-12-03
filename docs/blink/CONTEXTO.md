@@ -76,8 +76,8 @@ em `player-logic.js`); os contadores por etapa do áudio ficaram no código.
 - build com hash/PWA;
 - observabilidade.
 
-**Auditoria externa (02/12/2026)** — branch `claude/compassionate-ride-4m7z72`,
-sem PR ainda. Pedido em `docs/blink/AUDITORIA_GPT.md`. A resposta do GPT
+**Auditoria externa (02/12/2026)** — **PR #6, mergeado** (squash `99d56b0`).
+Pedido em `docs/blink/AUDITORIA_GPT.md`. A resposta do GPT
 rodou o app no commit `5ccd8f9`. Cada achado foi conferido aqui com teste
 antes de corrigir:
 
@@ -94,6 +94,12 @@ com Discord vinculado). Ao abrir a sala, o bot posta sozinho
 (`server/src/auto-announce.js`, gancho `onRoomCreated` da sinalização).
 Testado com navegador e sinalização reais; o bot real postando no Discord
 não foi testado.
+
+**PR #7** (aberto, branch `claude/compassionate-ride-4m7z72`; os itens
+"efeitos de movimento" e "`/live` só a própria sala" abaixo. O resto desta
+lista já entrou no PR #6). O conflito com o `master` veio do squash do
+PR #6: resolvido com merge `-s ours`, porque o `master` era igual ao
+`ed06b6b` do branch.
 
 **Também neste branch:**
 - README de portfólio e `docs/blink/demo.gif`;
