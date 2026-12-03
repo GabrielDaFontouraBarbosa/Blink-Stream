@@ -235,6 +235,10 @@ sequenceDiagram
   intents privilegiadas.
 - **`/live`** e o botão **"Mandar no Discord"** compartilham `publish()`:
   postam o anúncio, ligam canal → sala no Blink e passam a acompanhar a sala.
+  O `/live` só anuncia a própria sala: antes de postar, o bot pergunta a
+  `/api/discord/owner/:code` (com `MINI_BLINK_SECRET`) qual Discord está
+  vinculado à conta que abriu a sala e compara com quem mandou o comando
+  (`mini-blink/src/live-owner.js`). Sem resposta do Blink, não posta.
   A cada 20 s o bot consulta `/api/rooms/:code`; são necessárias 2 respostas
   "fechada" seguidas para encerrar (evita encerrar por um soluço). Anúncios
   com mais de 12 h encerram sozinhos.

@@ -13,7 +13,7 @@ import * as friends from './friends.js';
 import * as hub from './hub.js';
 import * as push from './push.js';
 import { getIceServers, turnConfigured } from './turn.js';
-import { isRoomOpen } from './signaling.js';
+import { isRoomOpen, roomHostOf } from './signaling.js';
 import * as discord from './discord.js';
 import { getBot } from './minibot.js';
 import { ANNOUNCE_ERRORS } from './auto-announce.js';
@@ -128,6 +128,16 @@ export function createApp() {
     });
     res.status(ok ? 200 : 400).json({ ok });
   });
+
+  // /live: o bot confere se quem mandou o comando é o dono da sala. Devolve o
+  // Discord vinculado à conta que abriu a sala, então só com o segredo.
+  app.get('/api/discord/owner/:code', wrap(async (req, res) => {
+    if (!discord.secretOk(req.get('authorization'))) return res.status(401).json({ error: 'unauthorized' });
+    const code = String(req.params.code).toUpperCase();
+    if (!ROOM_RE.test(code)) return res.status(400).json({ error: 'invalid_code' });
+    const hostId = roomHostOf(code);
+    res.json({ code, open: !!hostId, discordId: hostId ? await discord.discordIdOf(hostId) : null });
+  }));
 
   // Endereço público de verdade (dentro do Discord, location é o proxy deles).
   app.get('/api/discord/config', (req, res) => {

@@ -35,6 +35,24 @@ export function createBlinkClient(baseUrl, { fetchImpl = fetch, timeoutMs = 8000
       }
     },
 
+    // Dono da sala (precisa do MINI_BLINK_SECRET): { open, discordId } ou
+    // null se não deu para saber.
+    async ownerOf(code) {
+      if (!secret) return null;
+      try {
+        const res = await fetchImpl(`${base}/api/discord/owner/${code}`, {
+          headers: { Authorization: `Bearer ${secret}` },
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (typeof data.open !== 'boolean') return null;
+        return { open: data.open, discordId: typeof data.discordId === 'string' ? data.discordId : null };
+      } catch {
+        return null;
+      }
+    },
+
     // true = no ar, false = fechada, null = não deu pra saber (Blink fora/dormindo).
     async isOpen(code) {
       try {

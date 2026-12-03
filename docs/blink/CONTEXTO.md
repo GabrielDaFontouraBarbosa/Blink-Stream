@@ -8,7 +8,7 @@ detalhado; este é o resumo operacional.
 
 ---
 
-## 1. Estado (atualizado em 02/12/2026)
+## 1. Estado (atualizado em 03/12/2026)
 
 **O que é:** Blink, live de tela/câmera para um grupo pequeno de amigos.
 Mídia por WebRTC (mesh P2P) no navegador; relay WebCodecs por WebSocket para
@@ -107,14 +107,21 @@ não foi testado.
   rodando, a luz, o pulo e zero violação de CSP; o controle com
   `reducedMotion: 'reduce'` não tem nenhuma. `sw.js` agora guarda
   `relay-host.js`, `audio-mix.js` e `motion.js` (faltavam: offline quebrava).
-  Não testado: celular fraco (desempenho) e aparelho de verdade.
+  Não testado: celular fraco (desempenho) e aparelho de verdade;
+- `/live` só anuncia a própria sala (decisão do Gabriel, 03/12/2026): o bot
+  pergunta ao Blink (`/api/discord/owner/:code`, só com `MINI_BLINK_SECRET`)
+  qual Discord está vinculado a quem abriu a sala e recusa se não for quem
+  mandou o comando, se o dono não vinculou o Discord ou se o Blink não
+  respondeu (`mini-blink/src/live-owner.js`). E2E com servidor e Postgres
+  reais: dono passa, outra pessoa não, sem segredo dá 401. Controles: com a
+  regra antiga e sem checar o segredo, o teste falha. O bot real no Discord
+  não foi testado.
 
-Totais: unitários 42 + 9 e E2E 23/23, aqui (Chromium do Playwright 1.63,
+Totais: unitários 42 + 12 e E2E 24/24, aqui (Chromium do Playwright 1.63,
 Node 22).
 
 **Fica com o Gabriel:**
 - ligar o TURN: a produção responde `turn: false`;
-- decidir se o `/live` anuncia só a própria sala;
 - hospedagem: fica no Render por enquanto. Se pagar depois, comparar Magalu
   Cloud (citada pelo GPT: R$ 34,99, no Brasil, egress sem cobrança na tabela)
   com Hetzner.
