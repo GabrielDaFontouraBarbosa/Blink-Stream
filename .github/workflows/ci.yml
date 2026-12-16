@@ -18,6 +18,8 @@ jobs:
       - run: npm ci --prefix server
       - run: npm ci --prefix mini-blink
       - run: npm test
+      # public/vendor/ é gerado; o commit tem de bater com o package.json.
+      - run: npm run vendor -- --check
 
   e2e:
     name: Ponta a ponta (Chromium + Postgres)

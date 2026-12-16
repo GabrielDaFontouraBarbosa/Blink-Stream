@@ -8,7 +8,7 @@
  * Suba o CACHE ao mudar a lista de arquivos do shell.
  */
 
-const CACHE = 'blink-v5';
+const CACHE = 'blink-v6';
 const SHELL = [
   './',
   './index.html',
@@ -17,6 +17,10 @@ const SHELL = [
   './relay-host.js', // importados pelo app.js: sem eles o app não abre offline
   './audio-mix.js',
   './motion.js',
+  './volume.js',
+  './volume-plan.js',
+  './vendor/motion.js',
+  './vendor/auto-animate.js',
   './icon.svg',
   './mark.svg',
   './mark-detail.svg',
