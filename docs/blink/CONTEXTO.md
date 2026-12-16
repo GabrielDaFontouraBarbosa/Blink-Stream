@@ -8,7 +8,7 @@ detalhado; este é o resumo operacional.
 
 ---
 
-## 1. Estado (atualizado em 03/12/2026)
+## 1. Estado (atualizado em 16/12/2026)
 
 **O que é:** Blink, live de tela/câmera para um grupo pequeno de amigos.
 Mídia por WebRTC (mesh P2P) no navegador; relay WebCodecs por WebSocket para
@@ -95,7 +95,7 @@ com Discord vinculado). Ao abrir a sala, o bot posta sozinho
 Testado com navegador e sinalização reais; o bot real postando no Discord
 não foi testado.
 
-**PR #7** (aberto, branch `claude/compassionate-ride-4m7z72`; os itens
+**PR #7** (mergeado, `fda316e`; branch `claude/compassionate-ride-4m7z72`; os itens
 "efeitos de movimento" e "`/live` só a própria sala" abaixo. O resto desta
 lista já entrou no PR #6). O conflito com o `master` veio do squash do
 PR #6: resolvido com merge `-s ours`, porque o `master` era igual ao
@@ -123,7 +123,26 @@ PR #6: resolvido com merge `-s ours`, porque o `master` era igual ao
   regra antiga e sem checar o segredo, o teste falha. O bot real no Discord
   não foi testado.
 
-Totais: unitários 42 + 12 e E2E 24/24, aqui (Chromium do Playwright 1.63,
+**Atualização de dezembro** (PR #8, branch `claude/affectionate-gates-31tlf4`;
+detalhe, fontes e prompt da próxima sessão em `ATUALIZACAO_2026-12.md`):
+- Discord: o aviso automático não saía porque a caixa dependia do bot já
+  pronto na carga da página (no Render ele loga segundos depois de
+  acordar). A caixa agora depende do bot existir; o servidor espera até
+  60 s. O link vai no texto da mensagem também;
+- volume igual ao Discord (0–200%; reforço por `GainNode` acima de 100%,
+  `public/volume-plan.js`); janela flutuante com o player inteiro
+  (Document PiP) em vez do PiP sem volume; a live volta a tocar quando o
+  navegador pausa;
+- Activity: volume 0–200%, janelinha interativa (`use_interactive_pip`),
+  "Religar o som" quando o Discord suspende o áudio, Recarregar;
+- "Reiniciar live" (host) e "Recarregar" (quem assiste), tecla R;
+- relay pro Discord sem `MediaStreamTrackProcessor` (Firefox/Safari):
+  `VideoFrame` de `<video>` + Worker de relógio; áudio por AudioWorklet;
+- bibliotecas Motion e AutoAnimate em `public/vendor/`, geradas por
+  `npm run vendor` (o CI confere); controles por cima do vídeo.
+Não testado: Discord real, Firefox/Safari reais, iPhone.
+
+Totais: unitários 51 + 12 e E2E 33/33, aqui (Chromium do Playwright 1.63,
 Node 22).
 
 **Fica com o Gabriel:**
@@ -256,6 +275,8 @@ Magalu Cloud.
 | `AudioDecoder` Opus pedido a 44,1 kHz | O `isConfigSupported()` diz "sim" e o `configure()` falha no Chromium 153 (som some calado). Opus decodifica sempre numa taxa nativa (48 kHz). Achado no CI, não aqui (Chromium 157): por isso o CI é obrigatório. |
 | Controle positivo que não controla nada (rodapé "abaixo da dobra" que cabia na tela) | O controle tem de usar a mesma medida num caso que sabidamente falha (ex.: a mesma tela com 480 px de altura). |
 | Prometer "tarefa agendada" para o início de sessão | Agendamento é por horário. Para "toda sessão", use o `CLAUDE.md`. |
+| Esconder uma opção enquanto um serviço ainda liga (caixa "Avisar no Discord" só com o bot pronto) | No Render grátis o serviço acorda com a visita: a página carrega antes do bot. Mostre pela configuração (o bot existe) e espere no servidor. |
+| Overlay novo por cima de botão antigo (barra do player cobriu "Toque pra ouvir") | O E2E que clica de verdade pegou. Ao pôr camada nova, rode os testes que clicam. |
 
 ---
 
@@ -314,5 +335,6 @@ Ideias em aberto para o Blink, com o gatilho que justifica cada uma:
 ```bash
 npm install && npm ci --prefix server && npm ci --prefix mini-blink
 npm test                                                   # unitários + contratos dos docs + bot
+npm run vendor                                             # regera public/vendor/ (Motion, AutoAnimate)
 DATABASE_URL=postgres://blink@localhost:5433/blink_test npm run test:e2e
 ```

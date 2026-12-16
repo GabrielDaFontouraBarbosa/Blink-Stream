@@ -6,7 +6,7 @@
    ═══════════════════════════════════════════════════════════ */
 
 import { createRelayPublisher } from './relay-host.js';
-import { bump, spotlight } from './motion.js';
+import { bump, liveList, nudge, pop, spin, spotlight } from './motion.js';
 import { createVolume } from './volume.js';
 import { clampVolume, volumeIcon } from './volume-plan.js';
 
@@ -98,11 +98,9 @@ function toast(text, kind = 'info', ms = 3400) {
   el.dataset.kind = kind;
   el.append(document.createTextNode(text));
   $('#toasts').append(el);
-  setTimeout(() => {
-    el.classList.add('out');
-    el.addEventListener('animationend', () => el.remove(), { once: true });
-  }, ms);
+  setTimeout(() => el.remove(), ms); // a saída animada é do AutoAnimate
 }
+liveList($('#toasts'));
 
 /* Aviso com botões (pedido de entrada, amigo ao vivo…). */
 function actionToast(text, actions, ms = 20000, onTimeout) {
@@ -111,7 +109,7 @@ function actionToast(text, actions, ms = 20000, onTimeout) {
   const label = document.createElement('span');
   label.textContent = text;
   el.append(label);
-  const remove = () => { el.classList.add('out'); el.addEventListener('animationend', () => el.remove(), { once: true }); };
+  const remove = () => el.remove();
   const timer = setTimeout(() => { onTimeout?.(); remove(); }, ms);
   for (const [i, act] of actions.entries()) {
     const b = document.createElement('button');
@@ -227,6 +225,7 @@ function initials(name) {
 // mostrar: "Sem sala" e "offline" pareciam painel de desenvolvedor.
 function setNet(state, label = '') {
   const pill = $('#net-pill');
+  if (state === 'live' && pill.dataset.state !== 'live') pop(pill);
   pill.dataset.state = state;
   $('#net-label').textContent = label;
   $('.console-head').hidden = state === 'idle';
@@ -783,21 +782,31 @@ const host = (function () {
     setNet('live', n ? `ao vivo · ${n} assistindo` : 'ao vivo');
   }
 
+  // Lista por chave (viewerId): só entra/sai quem mudou, e o AutoAnimate
+  // anima isso. Refazer a lista inteira animava todo mundo a cada evento.
+  liveList(listEl);
   function renderViewers() {
     showLive();
-    listEl.innerHTML = '';
     if (countEl.textContent !== String(peers.size)) bump(countEl);
     countEl.textContent = String(peers.size);
+    const want = new Set(peers.keys());
+    for (const li of [...listEl.children]) {
+      if (!want.has(li.dataset.id)) li.remove();
+    }
     if (!peers.size) {
       const li = document.createElement('li');
       li.className = 'empty';
+      li.dataset.id = '';
       li.textContent = 'Esperando alguém entrar…';
       listEl.append(li);
       return;
     }
+    const have = new Set([...listEl.children].map((li) => li.dataset.id));
     for (const id of peers.keys()) {
+      if (have.has(id)) continue;
       const name = names.get(id) || 'Anônimo';
       const li = document.createElement('li');
+      li.dataset.id = id;
       const av = document.createElement('span');
       av.className = 'avatar';
       av.textContent = initials(name);
@@ -1091,6 +1100,7 @@ const host = (function () {
     if (!stream || restartBtn.disabled) return;
     const wantAudio = audioEl.checked;
     restartBtn.disabled = true;
+    spin(restartBtn.querySelector('svg'));
     let next;
     try {
       next = await capture(wantAudio, mode);
@@ -1293,7 +1303,9 @@ const viewer = (function () {
       volVal.textContent = v + '%';
       volVal.classList.toggle('boost', v > 100);
       const off = v === 0;
-      muteBtn.querySelector('use').setAttribute('href', '#' + volumeIcon(v));
+      const icon = '#' + volumeIcon(v);
+      if (muteBtn.querySelector('use').getAttribute('href') !== icon) nudge(muteBtn.querySelector('svg'));
+      muteBtn.querySelector('use').setAttribute('href', icon);
       muteBtn.setAttribute('aria-label', off ? 'Ativar som' : 'Mutar');
       muteBtn.title = off ? 'Ativar som (M)' : 'Mutar (M)';
       if ('mediaSession' in navigator) navigator.mediaSession.playbackState = off ? 'paused' : 'playing';
@@ -1414,6 +1426,9 @@ const viewer = (function () {
     checkRemoteAudio();
     if (video.srcObject) video.srcObject.onaddtrack = () => { checkRemoteAudio(); vol.streamChanged(); };
     wakeControls();
+    const badge = $('#viewer-badge');
+    badge.hidden = false;
+    pop(badge);
     if (pc?.connectionState === 'connected') setNet('live', 'ao vivo');
   }
 
@@ -1427,6 +1442,7 @@ const viewer = (function () {
       lastVol = wanted;
       volBox.classList.add('blocked');
       $('#viewer-unmute').hidden = false;
+      pop($('#viewer-unmute'));
       video.play().catch(() => {});
     });
   }
@@ -1626,6 +1642,7 @@ const viewer = (function () {
     video.onloadeddata = null;
     video.srcObject = null;
     video.hidden = true;
+    $('#viewer-badge').hidden = true;
     setup.hidden = false;
     live.hidden = true;
     document.body.classList.remove('in-room');
@@ -1705,6 +1722,7 @@ const viewer = (function () {
   async function reload() {
     if (!joined) return;
     const code = room;
+    spin($('#viewer-reload svg'));
     toast('Recarregando a live…');
     leave();
     codeEl.value = code;
