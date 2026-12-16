@@ -15,6 +15,8 @@ const SHELL = [
   './styles.css',
   './app.js',
   './relay-host.js', // importados pelo app.js: sem eles o app não abre offline
+  './relay-tick.js',
+  './relay-audio-worklet.js',
   './audio-mix.js',
   './motion.js',
   './volume.js',

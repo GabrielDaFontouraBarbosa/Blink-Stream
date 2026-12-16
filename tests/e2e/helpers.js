@@ -96,8 +96,10 @@ export async function signUp(page, username) {
 // Abre a sala pela sinalização e começa a publicar no relay com uma fonte
 // sintética: canvas animado (alterna cores) e, opcionalmente, um tom de 440 Hz.
 // `forceNoCodec` simula um host sem nenhum codec de vídeo para o relay.
-export async function hostRelay(page, { audio = true, forceNoCodec = false, audioChannels = 2 } = {}) {
-  return page.evaluate(async ({ audio, forceNoCodec, audioChannels }) => {
+// `noProcessor` simula Firefox/Safari: sem MediaStreamTrackProcessor na página.
+export async function hostRelay(page, { audio = true, forceNoCodec = false, audioChannels = 2, noProcessor = false } = {}) {
+  return page.evaluate(async ({ audio, forceNoCodec, audioChannels, noProcessor }) => {
+    if (noProcessor) delete window.MediaStreamTrackProcessor;
     if (forceNoCodec) {
       VideoEncoder.isConfigSupported = async () => ({ supported: false });
     }
@@ -158,7 +160,7 @@ export async function hostRelay(page, { audio = true, forceNoCodec = false, audi
     window.__pub = createRelayPublisher({ log: (...a) => console.log('[relay]', ...a) });
     window.__pub.start({ stream, roomCode: room.roomCode, relayKey: room.relayKey });
     return { roomCode: room.roomCode, relayKey: room.relayKey };
-  }, { audio, forceNoCodec, audioChannels });
+  }, { audio, forceNoCodec, audioChannels, noProcessor });
 }
 
 export async function endHostRoom(page) {

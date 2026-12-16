@@ -208,6 +208,31 @@ describe('relay da Activity', { skip: skipReason }, () => {
     }
   });
 
+  // Firefox não tem MediaStreamTrackProcessor; o Safari só em Worker. Antes,
+  // quem transmitia por eles não mandava nada pro Discord ("precisa ser
+  // Chrome ou Edge"). Simulado no Chromium apagando a API da página.
+  test('host sem MediaStreamTrackProcessor (Firefox/Safari): vídeo e áudio chegam no Discord', async () => {
+    const host = await newHost({ audio: true, noProcessor: true });
+    const viewer = await newViewer(host.room.roomCode);
+    try {
+      assert.equal(await host.page.evaluate(() => typeof MediaStreamTrackProcessor), 'undefined');
+      await viewer.page.waitForFunction(() => window.__miniBlink?.videoFrames > 20, null, { timeout: 20000 });
+      const a = await tone(viewer.page);
+      await viewer.page.waitForFunction((prev) => {
+        const c = document.querySelector('#screen');
+        const [r, , b] = c.getContext('2d').getImageData(c.width / 2, c.height / 2, 1, 1).data;
+        return (r >= b ? 'red' : 'blue') !== prev;
+      }, a, { timeout: 5000 });
+      await viewer.page.waitForFunction(() => window.__miniBlink?.audioPackets > 20, null, { timeout: 10000 });
+      const s = await host.page.evaluate(() => window.__pub.stats);
+      assert.ok(s.audioChunks > 20, `áudio codificado pelo AudioWorklet: ${s.audioChunks}`);
+      assert.equal(s.audioEncoderErrors, 0);
+    } finally {
+      await viewer.ctx.close();
+      await host.ctx.close();
+    }
+  });
+
   test('sala inexistente e fim da live mostram a mensagem certa', async () => {
     const ghost = await newViewer('000000');
     await ghost.page.waitForFunction(() => window.__miniBlink?.state === 'not-found', null, { timeout: 10000 });

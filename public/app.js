@@ -250,6 +250,7 @@ function mediaError(err) {
 function audioMissingHint() {
   const ua = navigator.userAgent;
   if (/Firefox\//.test(ua)) return 'Live sem som: o Firefox não manda o áudio da tela. Use o Chrome ou o Edge pra transmitir com som.';
+  if (/Safari\//.test(ua) && !/Chrome\/|Chromium\/|Edg\//.test(ua)) return 'Live sem som: o Safari não manda o áudio da tela. Use o Chrome ou o Edge pra transmitir com som.';
   if (/Linux|Macintosh|Mac OS X/.test(ua) && !/Android/.test(ua)) {
     return 'Live sem som: no Linux e no Mac o navegador só manda o áudio de uma ABA. Pare, comece de novo, escolha uma aba do Chrome e deixe "Compartilhar áudio da aba" ligado.';
   }
@@ -662,6 +663,9 @@ const host = (function () {
   let roomCode = '';
   let links = { room: null, profile: null };
   let mode = prefs.read('mode', 'screen');
+  // Sem captura de tela (celular): já começa na câmera.
+  const canScreen = !!navigator.mediaDevices?.getDisplayMedia;
+  if (!canScreen) mode = 'camera';
   let attempt = 0;           // tentativas de reconexão seguidas
   let resumeUntil = 0;       // depois disso, desiste da sala
   let retryTimer = null;
@@ -1000,6 +1004,12 @@ const host = (function () {
       toast('Seu navegador não permite captura aqui (precisa de HTTPS).', 'err', 6000);
       return;
     }
+    // Celular (Android e iPhone) não captura a tela pelo navegador: a API
+    // nem existe. Antes caía em "Não rolou capturar: undefined…".
+    if (mode === 'screen' && !navigator.mediaDevices.getDisplayMedia) {
+      toast('Este aparelho não deixa transmitir a tela pelo navegador. Use "Câmera" ou transmita de um computador.', 'err', 8000);
+      return;
+    }
     loadIce();
     const wantAudio = audioEl.checked;
     startBtn.disabled = true;
@@ -1118,6 +1128,10 @@ const host = (function () {
   async function switchSource() {
     if (!stream || switchBtn.disabled) return;
     const nextMode = mode === 'screen' ? 'camera' : 'screen';
+    if (nextMode === 'screen' && !navigator.mediaDevices.getDisplayMedia) {
+      toast('Este aparelho não deixa transmitir a tela pelo navegador.', 'err', 5000);
+      return;
+    }
     let newStream;
     switchBtn.disabled = true;
     try {

@@ -396,7 +396,7 @@ async function setupVideo(cfg) {
 
 // O host avisou que não consegue mandar uma trilha.
 const UNSUPPORTED_VIDEO = {
-  browser: 'Quem transmite está num navegador que não manda vídeo pro Discord (precisa ser Chrome ou Edge).',
+  browser: 'Quem transmite está num navegador que não manda vídeo pro Discord (atualize, ou use Chrome, Edge ou Firefox).',
   codec: 'O navegador de quem transmite não conseguiu codificar o vídeo pro Discord.',
 };
 function onUnsupported(m) {
@@ -481,7 +481,7 @@ async function connect() {
       if (reconfigureAudio) await setupAudio(next.audio);
     }
     if (m.type === 'unsupported') onUnsupported(m);
-    if (m.type === 'status' && !m.publishing && stats.videoFrames === 0 && stats.state !== 'unsupported') panel('Mini Blink', 'Esperando o host mandar a imagem… (quem transmite precisa estar no Chrome ou no Edge)');
+    if (m.type === 'status' && !m.publishing && stats.videoFrames === 0 && stats.state !== 'unsupported') panel('Mini Blink', 'Esperando o host mandar a imagem…');
     if (m.type === 'ended') { ended = true; stats.state = 'ended'; hideVideo(); panel('A live acabou', 'Valeu por colar!'); }
   };
 
