@@ -20,7 +20,7 @@ botão de volume na live igual ao Discord; botão de reiniciar a live; o
 | Janela flutuante com controles próprios | Document Picture-in-Picture: Chrome/Edge 116+, Firefox 151+ no computador; Safari não tem. | [Chrome for Developers](https://developer.chrome.com/docs/web-platform/document-picture-in-picture); [caniuse](https://caniuse.com/mdn-api_documentpictureinpicture); [web.dev, maio/2026](https://web.dev/blog/web-platform-05-2026) |
 | PiP comum pausa o vídeo ao fechar? | A especificação deixa o navegador decidir; Firefox pausa. O PiP comum não tem volume. | [W3C Picture-in-Picture](https://www.w3.org/TR/picture-in-picture/); [Mozilla 1667458](https://bugzilla.mozilla.org/show_bug.cgi?id=1667458) |
 | `MediaStreamTrackProcessor` (relay pro Discord) | Firefox não tem; Safari 18+ só dentro de Worker; Chrome na página. | [caniuse](https://caniuse.com/mdn-api_mediastreamtrackprocessor); [Mozilla 1749532](https://bugzilla.mozilla.org/show_bug.cgi?id=1749532) |
-| Bibliotecas de animação | Motion 15.0.3 (MIT, `animate` + molas via Web Animations) e AutoAnimate 0.11.0 (MIT). Empacotadas com esbuild só o que se usa: 13,5 KB e 10,5 KB. | `npm view`, bundle gerado por `scripts/vendor.mjs` |
+| Bibliotecas de animação | Motion 15.0.3 (MIT, `animate` + molas via Web Animations) e AutoAnimate 0.11.0 (MIT). Empacotadas com esbuild só o que se usa: 13,5 KB e 10,5 KB. | `npm view`, bundle gerado por `scripts/vendor/build.mjs` |
 
 Não confirmado na doc: se o Discord suspende o áudio ao ir para a
 janelinha. O código trata os dois casos (suspende ou não).

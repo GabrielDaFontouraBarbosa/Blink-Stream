@@ -276,6 +276,7 @@ Magalu Cloud.
 | Controle positivo que não controla nada (rodapé "abaixo da dobra" que cabia na tela) | O controle tem de usar a mesma medida num caso que sabidamente falha (ex.: a mesma tela com 480 px de altura). |
 | Prometer "tarefa agendada" para o início de sessão | Agendamento é por horário. Para "toda sessão", use o `CLAUDE.md`. |
 | Esconder uma opção enquanto um serviço ainda liga (caixa "Avisar no Discord" só com o bot pronto) | No Render grátis o serviço acorda com a visita: a página carrega antes do bot. Mostre pela configuração (o bot existe) e espere no servidor. |
+| esbuild nas devDependencies da raiz | Quebra o `npm ci --prefix server --omit=dev` (o install do esbuild do servidor acha o binário da raiz e recusa a versão). Ferramentas de build do front ficam em `scripts/vendor/`, com lock próprio. Achado no CI, não aqui (aqui o servidor foi instalado sem `--omit=dev`). |
 | Overlay novo por cima de botão antigo (barra do player cobriu "Toque pra ouvir") | O E2E que clica de verdade pegou. Ao pôr camada nova, rode os testes que clicam. |
 
 ---

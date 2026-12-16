@@ -1,0 +1,15 @@
+{
+  "name": "blink-vendor",
+  "private": true,
+  "type": "module",
+  "description": "Bibliotecas do front empacotadas em public/vendor/. Fica fora da raiz: um esbuild na raiz quebra o npm ci --omit=dev do servidor.",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "node build.mjs --check"
+  },
+  "devDependencies": {
+    "@formkit/auto-animate": "0.11.0",
+    "esbuild": "0.28.2",
+    "motion": "15.0.3"
+  }
+}

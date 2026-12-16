@@ -36,7 +36,7 @@ export function bump(el) {
   el.classList.add('bump');
 }
 
-/* ── Bibliotecas (public/vendor/, geradas por scripts/vendor.mjs) ──
+/* ── Bibliotecas (public/vendor/, geradas por scripts/vendor/build.mjs) ──
    Motion: molas pela Web Animations API (a placa de vídeo anima, sem
    travar a página). AutoAnimate: lista que anima sozinha quando entra,
    sai ou muda de lugar um item. As duas respeitam "reduzir movimento". */
