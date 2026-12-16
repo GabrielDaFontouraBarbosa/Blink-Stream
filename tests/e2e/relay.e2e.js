@@ -172,6 +172,67 @@ describe('relay da Activity', { skip: skipReason }, () => {
     }
   });
 
+  // Volume da Activity (0–200%) e o som que o Discord suspende (janelinha,
+  // app minimizado): antes o botão "Ligar o som" já tinha sumido e a live
+  // ficava muda até reabrir a Activity.
+  test('Activity: volume até 200% e o som volta depois de o Discord suspender', async () => {
+    const host = await newHost({ audio: true });
+    const viewer = await newViewer(host.room.roomCode);
+    const { page } = viewer;
+    try {
+      await page.waitForFunction(() => window.__miniBlink?.videoFrames > 5, null, { timeout: 20000 });
+      await page.waitForSelector('#sound', { state: 'visible', timeout: 10000 });
+      await page.click('#sound');
+      await page.waitForFunction(() => window.__miniBlink.audioState === 'running' && window.__miniBlink.audioPlayed > 10, null, { timeout: 10000 });
+
+      await page.mouse.move(200, 200);
+      await page.locator('#volume').fill('150');
+      await page.waitForTimeout(300);
+      assert.equal(await page.evaluate(() => Math.round(window.__miniBlinkAudio().gain.gain.value * 100)), 150);
+      assert.equal(await page.textContent('#vol-val'), '150%');
+      assert.equal(await page.evaluate(() => localStorage.getItem('mb:volume')), '150');
+
+      // O Discord suspende o áudio do iframe.
+      await page.evaluate(() => window.__miniBlinkAudio().ctx.suspend());
+      await page.waitForSelector('#sound', { state: 'visible', timeout: 3000 });
+      assert.equal(await page.textContent('#sound-label'), 'Religar o som');
+      // Um toque em qualquer lugar religa.
+      await page.mouse.click(30, 30);
+      await page.waitForFunction(() => window.__miniBlink.audioState === 'running', null, { timeout: 5000 });
+      const played = await page.evaluate(() => window.__miniBlink.audioPlayed);
+      await page.waitForFunction((n) => window.__miniBlink.audioPlayed > n + 10, played, { timeout: 5000 });
+      assert.equal(await page.isVisible('#sound'), false);
+    } finally {
+      await viewer.ctx.close();
+      await host.ctx.close();
+    }
+  });
+
+  // Firefox não tem MediaStreamTrackProcessor; o Safari só em Worker. Antes,
+  // quem transmitia por eles não mandava nada pro Discord ("precisa ser
+  // Chrome ou Edge"). Simulado no Chromium apagando a API da página.
+  test('host sem MediaStreamTrackProcessor (Firefox/Safari): vídeo e áudio chegam no Discord', async () => {
+    const host = await newHost({ audio: true, noProcessor: true });
+    const viewer = await newViewer(host.room.roomCode);
+    try {
+      assert.equal(await host.page.evaluate(() => typeof MediaStreamTrackProcessor), 'undefined');
+      await viewer.page.waitForFunction(() => window.__miniBlink?.videoFrames > 20, null, { timeout: 20000 });
+      const a = await tone(viewer.page);
+      await viewer.page.waitForFunction((prev) => {
+        const c = document.querySelector('#screen');
+        const [r, , b] = c.getContext('2d').getImageData(c.width / 2, c.height / 2, 1, 1).data;
+        return (r >= b ? 'red' : 'blue') !== prev;
+      }, a, { timeout: 5000 });
+      await viewer.page.waitForFunction(() => window.__miniBlink?.audioPackets > 20, null, { timeout: 10000 });
+      const s = await host.page.evaluate(() => window.__pub.stats);
+      assert.ok(s.audioChunks > 20, `áudio codificado pelo AudioWorklet: ${s.audioChunks}`);
+      assert.equal(s.audioEncoderErrors, 0);
+    } finally {
+      await viewer.ctx.close();
+      await host.ctx.close();
+    }
+  });
+
   test('sala inexistente e fim da live mostram a mensagem certa', async () => {
     const ghost = await newViewer('000000');
     await ghost.page.waitForFunction(() => window.__miniBlink?.state === 'not-found', null, { timeout: 10000 });

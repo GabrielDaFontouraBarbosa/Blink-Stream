@@ -492,45 +492,112 @@ input.mono { font-family: var(--mono); font-size: 13px; }
 .ctrlbar { display: flex; align-items: center; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
 .ctrl-spacer { flex: 1; }
 
-/* ── volume do espectador ─────────────────────────────────── */
-.vol { display: flex; align-items: center; gap: 4px; padding-right: 4px; }
-.vol .iconbtn-flat { color: var(--txt-2); }
-.vol .iconbtn-flat:hover { color: var(--teal-up); }
+/* ── player de quem assiste: controles por cima do vídeo ───────
+   Como no Discord e no YouTube: a barra aparece com o mouse e some
+   sozinha com a live rodando. A tela cheia é do player (não só do
+   <video>), então volume e botões continuam lá. */
+.player { isolation: isolate; }
+.player:fullscreen { display: flex; align-items: center; justify-content: center; border: 0; border-radius: 0; }
+.player:fullscreen .stage { aspect-ratio: auto; width: 100%; height: 100%; max-height: none; }
+.player-bar {
+  position: absolute; inset: auto 0 0 0; z-index: 4;
+  display: flex; align-items: center; gap: 2px;
+  padding: 28px 10px 10px;
+  background: linear-gradient(to top, rgba(4, 8, 9, .86), rgba(4, 8, 9, .5) 55%, transparent);
+  transition: opacity .25s var(--ease), transform .25s var(--ease);
+}
+.player.idle .player-bar { opacity: 0; transform: translateY(8px); pointer-events: none; }
+.player.idle { cursor: none; }
+#tuning:not([hidden]) ~ .player-bar { display: none; }
+
+.pbtn {
+  display: inline-grid; place-items: center;
+  width: 38px; height: 38px; padding: 0; border: 0; border-radius: 999px;
+  background: transparent; color: #fff; cursor: pointer;
+  transition: background .15s var(--ease), transform .15s var(--ease), color .15s;
+}
+.pbtn .ic { width: 20px; height: 20px; }
+.pbtn:hover { background: rgba(255, 255, 255, .14); }
+.pbtn:active { transform: scale(.92); }
+.pbtn:focus-visible { outline: 2px solid var(--teal-up); outline-offset: 1px; }
+
+/* volume: abre de lado ao passar o mouse (no toque fica sempre aberto) */
+.vol { display: inline-flex; align-items: center; border-radius: 999px; transition: background .2s var(--ease); }
+.vol-pop {
+  display: flex; align-items: center; gap: 8px;
+  width: 0; overflow: hidden; opacity: 0;
+  transition: width .28s var(--ease), opacity .2s var(--ease), padding .28s var(--ease);
+}
+.vol:hover, .vol:focus-within, .vol.open { background: rgba(255, 255, 255, .08); }
+.vol:hover .vol-pop, .vol:focus-within .vol-pop, .vol.open .vol-pop { width: 172px; opacity: 1; padding-right: 12px; }
+@media (pointer: coarse) {
+  .vol-pop { width: 150px; opacity: 1; padding-right: 10px; }
+  .player.idle .player-bar { opacity: 1; transform: none; pointer-events: auto; }
+}
+
 .vol-range {
-  --v: 100%;
+  --a: 50%; --b: 50%; /* fim do trecho normal (até 100%) e do reforço */
   -webkit-appearance: none; appearance: none;
-  width: clamp(84px, 18vw, 132px); height: 24px; margin: 0;
+  flex: 1; min-width: 0; height: 24px; margin: 0;
   background: transparent; cursor: pointer;
 }
-/* trilha: a parte até o polegar em teal, o resto na cor da linha */
+/* 0–100% em teal; o reforço (100–200%) em rosa, como aviso de "acima do normal" */
 .vol-range::-webkit-slider-runnable-track {
   height: 4px; border-radius: 999px;
-  background: linear-gradient(to right, var(--teal) var(--v), var(--line-2) var(--v));
+  background:
+    linear-gradient(to right, var(--teal-up) var(--a), var(--live) var(--a) var(--b), rgba(255, 255, 255, .22) var(--b));
 }
-.vol-range::-moz-range-track { height: 4px; border-radius: 999px; background: var(--line-2); }
-.vol-range::-moz-range-progress { height: 4px; border-radius: 999px; background: var(--teal); }
+.vol-range::-moz-range-track {
+  height: 4px; border-radius: 999px;
+  background: linear-gradient(to right, var(--teal-up) var(--a), var(--live) var(--a) var(--b), rgba(255, 255, 255, .22) var(--b));
+}
 .vol-range::-webkit-slider-thumb {
   -webkit-appearance: none; appearance: none;
   width: 14px; height: 14px; margin-top: -5px; border-radius: 999px;
-  background: var(--teal-up); border: 2px solid var(--ink);
-  box-shadow: 0 0 0 1px var(--teal);
+  background: #fff; border: 0; box-shadow: 0 1px 4px rgba(0, 0, 0, .5);
   transition: transform .15s var(--ease);
 }
 .vol-range::-moz-range-thumb {
-  width: 14px; height: 14px; border-radius: 999px;
-  background: var(--teal-up); border: 2px solid var(--ink);
+  width: 14px; height: 14px; border-radius: 999px; border: 0;
+  background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .5);
   transition: transform .15s var(--ease);
 }
-.vol-range:hover::-webkit-slider-thumb, .vol-range:active::-webkit-slider-thumb { transform: scale(1.2); }
-.vol-range:hover::-moz-range-thumb, .vol-range:active::-moz-range-thumb { transform: scale(1.2); }
+.vol-range:hover::-webkit-slider-thumb, .vol-range:active::-webkit-slider-thumb { transform: scale(1.25); }
+.vol-range:hover::-moz-range-thumb, .vol-range:active::-moz-range-thumb { transform: scale(1.25); }
 .vol-range:focus-visible { outline: none; }
 .vol-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--teal-lo), 0 0 0 1px var(--teal-up); }
-.vol-val { width: 3ch; text-align: right; font-size: 11px; color: var(--txt-3); font-variant-numeric: tabular-nums; }
+.vol-val { width: 4.5ch; text-align: right; font-size: 12px; color: rgba(255, 255, 255, .85); font-variant-numeric: tabular-nums; }
+.vol-val.boost { color: var(--live); }
 
 /* navegador barrou o som: o ícone pulsa até a pessoa mexer no volume */
-.vol.blocked .iconbtn-flat { color: var(--teal-up); animation: vol-nudge 1.6s var(--ease) infinite; }
+.vol.blocked .pbtn { color: var(--teal-up); animation: vol-nudge 1.6s var(--ease) infinite; }
 @keyframes vol-nudge { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); } }
-@media (prefers-reduced-motion: reduce) { .vol.blocked .iconbtn-flat { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .vol.blocked .pbtn { animation: none; } }
+
+.ctrl-hint { font-size: 13px; color: var(--txt-3); }
+
+/* selo "ao vivo" em cima do vídeo (some junto com a barra) */
+.player-badge {
+  position: absolute; left: 12px; top: 12px; z-index: 4;
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 5px 10px; border-radius: 999px;
+  background: rgba(4, 8, 9, .62); backdrop-filter: blur(8px);
+  box-shadow: inset 0 0 0 1px var(--live-ring);
+  font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #fff;
+  transition: opacity .25s var(--ease);
+}
+.player-badge[hidden] { display: none; }
+.player.idle .player-badge { opacity: .55; }
+
+/* janela flutuante com controles (Document Picture-in-Picture) */
+body.pip-doc { margin: 0; background: #000; overflow: hidden; display: block; min-height: 0; }
+body.pip-doc .player { position: fixed; inset: 0; border: 0; border-radius: 0; display: flex; align-items: center; }
+body.pip-doc .stage { width: 100%; height: 100%; aspect-ratio: auto; max-height: none; }
+.pip-placeholder {
+  display: grid; place-items: center; aspect-ratio: 16 / 9; padding: 16px;
+  border: 1px dashed var(--line-2); border-radius: var(--r-card);
+  color: var(--txt-2); font-size: 14px; text-align: center;
+}
 
 .codebox {
   margin-top: 16px; padding: 20px;
@@ -679,10 +746,8 @@ body.in-room .stage { max-height: calc(100svh - 250px); }
   background: var(--panel-2); border: 1px solid var(--line-2);
   box-shadow: var(--shadow);
   font-size: 13px; font-weight: 500;
-  animation: toastIn .3s var(--ease) both;
   pointer-events: auto;
 }
-.toast.out { animation: toastOut .22s var(--ease) both; }
 .toast::before { content: ''; width: 3px; align-self: stretch; border-radius: 2px; background: var(--txt-3); flex: none; }
 .toast[data-kind="ok"]::before  { background: var(--teal); }
 .toast[data-kind="err"]::before { background: var(--danger); }
@@ -692,8 +757,6 @@ body.in-room .stage { max-height: calc(100svh - 250px); }
 .toast-request .btn-primary { background: var(--teal); color: var(--on-teal); font-weight: 600; }
 .toast-request .btn-primary:hover { background: var(--teal-up); }
 .toast-request .btn-quiet { border-color: var(--line-2); }
-@keyframes toastIn  { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
-@keyframes toastOut { to { opacity: 0; transform: translateY(8px); } }
 
 /* botões criados pelo app.js (amigos, pedidos) usam os nomes antigos */
 .btn.btn-primary { background: var(--teal); color: var(--on-teal); font-weight: 600; }
@@ -840,7 +903,7 @@ button.support-link { background: none; border: 0; padding: 0; font: inherit; cu
 }
 .stage-flag[hidden] { display: none; }
 .unmute-cta {
-  position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 3;
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 5;
   display: inline-flex; align-items: center; gap: 8px;
   padding: 12px 20px; border: 0; border-radius: 999px;
   background: var(--teal-up); color: var(--on-teal);

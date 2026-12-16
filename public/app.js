@@ -6,7 +6,9 @@
    ═══════════════════════════════════════════════════════════ */
 
 import { createRelayPublisher } from './relay-host.js';
-import { bump, spotlight } from './motion.js';
+import { bump, liveList, nudge, pop, spin, spotlight } from './motion.js';
+import { createVolume } from './volume.js';
+import { clampVolume, volumeIcon } from './volume-plan.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -96,11 +98,9 @@ function toast(text, kind = 'info', ms = 3400) {
   el.dataset.kind = kind;
   el.append(document.createTextNode(text));
   $('#toasts').append(el);
-  setTimeout(() => {
-    el.classList.add('out');
-    el.addEventListener('animationend', () => el.remove(), { once: true });
-  }, ms);
+  setTimeout(() => el.remove(), ms); // a saída animada é do AutoAnimate
 }
+liveList($('#toasts'));
 
 /* Aviso com botões (pedido de entrada, amigo ao vivo…). */
 function actionToast(text, actions, ms = 20000, onTimeout) {
@@ -109,7 +109,7 @@ function actionToast(text, actions, ms = 20000, onTimeout) {
   const label = document.createElement('span');
   label.textContent = text;
   el.append(label);
-  const remove = () => { el.classList.add('out'); el.addEventListener('animationend', () => el.remove(), { once: true }); };
+  const remove = () => el.remove();
   const timer = setTimeout(() => { onTimeout?.(); remove(); }, ms);
   for (const [i, act] of actions.entries()) {
     const b = document.createElement('button');
@@ -225,6 +225,7 @@ function initials(name) {
 // mostrar: "Sem sala" e "offline" pareciam painel de desenvolvedor.
 function setNet(state, label = '') {
   const pill = $('#net-pill');
+  if (state === 'live' && pill.dataset.state !== 'live') pop(pill);
   pill.dataset.state = state;
   $('#net-label').textContent = label;
   $('.console-head').hidden = state === 'idle';
@@ -248,6 +249,7 @@ function mediaError(err) {
 function audioMissingHint() {
   const ua = navigator.userAgent;
   if (/Firefox\//.test(ua)) return 'Live sem som: o Firefox não manda o áudio da tela. Use o Chrome ou o Edge pra transmitir com som.';
+  if (/Safari\//.test(ua) && !/Chrome\/|Chromium\/|Edg\//.test(ua)) return 'Live sem som: o Safari não manda o áudio da tela. Use o Chrome ou o Edge pra transmitir com som.';
   if (/Linux|Macintosh|Mac OS X/.test(ua) && !/Android/.test(ua)) {
     return 'Live sem som: no Linux e no Mac o navegador só manda o áudio de uma ABA. Pare, comece de novo, escolha uma aba do Chrome e deixe "Compartilhar áudio da aba" ligado.';
   }
@@ -301,7 +303,7 @@ const account = (function () {
   const signupForm = $('#signup-form');
   const errEl = $('#auth-error');
   let me = null;
-  let discord = { enabled: false, linked: false, announce: false };
+  let discord = { enabled: false, linked: false, announce: false, bot: false };
   let site = { discordLogin: false, supportUrl: null };
 
   const ERRORS = {
@@ -493,8 +495,10 @@ const account = (function () {
     btn.hidden = !me || !discord.enabled;
     $('#discord-label').textContent = discord.linked ? 'Desconectar Discord' : 'Conectar Discord';
     btn.title = discord.linked ? 'Seu Discord está conectado' : 'Conecte pra mandar suas lives no Discord';
-    // "Avisar no Discord" só para quem vinculou e com o bot pronto pra postar.
-    $('#host-discord-opt').hidden = !(me && discord.linked && discord.announce);
+    // "Avisar no Discord" para quem vinculou, se o Blink tem bot. Não espera
+    // o bot estar pronto: ele loga segundos depois de o servidor acordar, e a
+    // caixa escondida nesse intervalo era o "não vai automático".
+    $('#host-discord-opt').hidden = !canAnnounce();
   }
 
   $('#discord-btn').onclick = async () => {
@@ -541,6 +545,10 @@ const account = (function () {
 
   // Status do Discord de AGORA (o da carga da página pode estar velho: o bot
   // ainda ligando depois de um deploy, ou o Discord conectado em outra aba).
+  function canAnnounce() {
+    return !!(me && discord.linked && (discord.bot || discord.announce));
+  }
+
   async function refreshDiscord() {
     try {
       const r = await fetch('/api/me', { credentials: 'same-origin', cache: 'no-store' });
@@ -550,7 +558,7 @@ const account = (function () {
     return discord;
   }
 
-  return { get me() { return me; }, get discord() { return discord; }, get site() { return site; }, load, open, refreshDiscord, signInDiscord };
+  return { get me() { return me; }, get discord() { return discord; }, get site() { return site; }, load, open, refreshDiscord, signInDiscord, canAnnounce };
 })();
 
 await account.load();
@@ -629,6 +637,7 @@ const host = (function () {
   const micBtn = $('#host-mic');
   const switchBtn = $('#host-switch');
   const fsBtn = $('#host-fs');
+  const restartBtn = $('#host-restart');
   const setup = $('#host-setup');
   const live = $('#host-live');
   const video = $('#local-video');
@@ -647,11 +656,15 @@ const host = (function () {
     log: (...a) => console.info(...a),
   });
   let discordViewers = 0;
+  let announcing = false; // pediu o aviso automático no Discord nesta sala
   let ws = null;
   let heartbeat = null;
   let roomCode = '';
   let links = { room: null, profile: null };
   let mode = prefs.read('mode', 'screen');
+  // Sem captura de tela (celular): já começa na câmera.
+  const canScreen = !!navigator.mediaDevices?.getDisplayMedia;
+  if (!canScreen) mode = 'camera';
   let attempt = 0;           // tentativas de reconexão seguidas
   let resumeUntil = 0;       // depois disso, desiste da sala
   let retryTimer = null;
@@ -769,21 +782,31 @@ const host = (function () {
     setNet('live', n ? `ao vivo · ${n} assistindo` : 'ao vivo');
   }
 
+  // Lista por chave (viewerId): só entra/sai quem mudou, e o AutoAnimate
+  // anima isso. Refazer a lista inteira animava todo mundo a cada evento.
+  liveList(listEl);
   function renderViewers() {
     showLive();
-    listEl.innerHTML = '';
     if (countEl.textContent !== String(peers.size)) bump(countEl);
     countEl.textContent = String(peers.size);
+    const want = new Set(peers.keys());
+    for (const li of [...listEl.children]) {
+      if (!want.has(li.dataset.id)) li.remove();
+    }
     if (!peers.size) {
       const li = document.createElement('li');
       li.className = 'empty';
+      li.dataset.id = '';
       li.textContent = 'Esperando alguém entrar…';
       listEl.append(li);
       return;
     }
+    const have = new Set([...listEl.children].map((li) => li.dataset.id));
     for (const id of peers.keys()) {
+      if (have.has(id)) continue;
       const name = names.get(id) || 'Anônimo';
       const li = document.createElement('li');
+      li.dataset.id = id;
       const av = document.createElement('span');
       av.className = 'avatar';
       av.textContent = initials(name);
@@ -871,7 +894,7 @@ const host = (function () {
     sock.onopen = () => {
       sock.send(JSON.stringify(resume
         ? { type: 'host-resume', roomCode, source: mode }
-        : { type: 'host-create-room', source: mode, announce: wantsAnnounce() }));
+        : { type: 'host-create-room', source: mode, announce: (announcing = wantsAnnounce()) }));
       // Proxies (Railway incluso) matam WebSocket ocioso. Um ping leve segura.
       clearInterval(heartbeat);
       heartbeat = setInterval(() => sig({ type: 'ping' }), 20000);
@@ -895,6 +918,7 @@ const host = (function () {
           showLive();
           chat.attach(sock);
           chat.push('', 'Sala aberta. Manda o código pra galera.', true);
+          if (announcing) chat.push('', 'Avisando no Discord…', true);
           break;
 
         case 'discord-announced':
@@ -989,6 +1013,12 @@ const host = (function () {
       toast('Seu navegador não permite captura aqui (precisa de HTTPS).', 'err', 6000);
       return;
     }
+    // Celular (Android e iPhone) não captura a tela pelo navegador: a API
+    // nem existe. Antes caía em "Não rolou capturar: undefined…".
+    if (mode === 'screen' && !navigator.mediaDevices.getDisplayMedia) {
+      toast('Este aparelho não deixa transmitir a tela pelo navegador. Use "Câmera" ou transmita de um computador.', 'err', 8000);
+      return;
+    }
     loadIce();
     const wantAudio = audioEl.checked;
     startBtn.disabled = true;
@@ -1003,7 +1033,8 @@ const host = (function () {
 
     prefs.write('audio', wantAudio);
     prefs.write('discord', discordOptEl.checked);
-    await loadIce();
+    // Status do Discord de agora (vinculou em outra aba, bot acabou de ligar).
+    await Promise.all([loadIce(), account.refreshDiscord()]);
 
     const noAudio = wantAudio && mode !== 'camera' && !stream.getAudioTracks().length;
     $('#host-noaudio').hidden = !noAudio;
@@ -1011,7 +1042,7 @@ const host = (function () {
 
     hintTrack(stream.getVideoTracks()[0]);
     // Quando o usuário clica "parar de compartilhar" na barra do navegador.
-    stream.getVideoTracks()[0].addEventListener('ended', stop);
+    watchEnd(stream.getVideoTracks()[0]);
 
     video.srcObject = stream;
     micBtn.hidden = !stream.getAudioTracks().length;
@@ -1053,12 +1084,64 @@ const host = (function () {
     micBtn.querySelector('use').setAttribute('href', '#i-mic');
   }
 
+  // "Parar de compartilhar" na barra do navegador encerra a live, mas só se
+  // for a trilha que está no ar (a de antes de reiniciar/trocar não conta).
+  function watchEnd(track) {
+    track?.addEventListener('ended', () => {
+      if (stream && stream.getVideoTracks()[0] === track) stop();
+    });
+  }
+
+  /* Reiniciar a live: escolhe a tela (ou câmera) de novo e reconecta cada
+     espectador do zero, com a sala, o código, o chat e o anúncio no Discord
+     intactos. Resolve captura travada, áudio que não veio ("esqueci de marcar
+     compartilhar áudio") e conexão que ficou ruim. */
+  async function restartLive() {
+    if (!stream || restartBtn.disabled) return;
+    const wantAudio = audioEl.checked;
+    restartBtn.disabled = true;
+    spin(restartBtn.querySelector('svg'));
+    let next;
+    try {
+      next = await capture(wantAudio, mode);
+    } catch (err) {
+      toast(mediaError(err), 'err', 5000);
+      restartBtn.disabled = false;
+      return;
+    }
+    const old = stream;
+    stream = next;
+    old.getTracks().forEach((t) => t.stop());
+    hintTrack(stream.getVideoTracks()[0]);
+    watchEnd(stream.getVideoTracks()[0]);
+    video.srcObject = stream;
+
+    const noAudio = wantAudio && mode !== 'camera' && !stream.getAudioTracks().length;
+    $('#host-noaudio').hidden = !noAudio;
+    micBtn.hidden = !stream.getAudioTracks().length;
+    micBtn.setAttribute('aria-pressed', 'false');
+    micBtn.querySelector('use').setAttribute('href', '#i-mic');
+
+    relay.setStream(stream);
+    // Oferta nova pra cada um: a trilha de áudio pode ter aparecido ou
+    // sumido, e isso exige renegociar (replaceTrack não basta).
+    for (const id of [...peers.keys()]) await offerTo(id).catch(() => {});
+    renderViewers();
+    restartBtn.disabled = false;
+    chat.push('', 'Live reiniciada.', true);
+    toast(noAudio ? audioMissingHint() : 'Live reiniciada!', noAudio ? 'err' : 'ok', noAudio ? 9000 : 3000);
+  }
+
   // Troca a fonte (tela ↔ câmera) sem derrubar a sala: substitui só a
   // track de vídeo em cada conexão já aberta (replaceTrack), então não
   // precisa renegociar nem os espectadores percebem um corte.
   async function switchSource() {
     if (!stream || switchBtn.disabled) return;
     const nextMode = mode === 'screen' ? 'camera' : 'screen';
+    if (nextMode === 'screen' && !navigator.mediaDevices.getDisplayMedia) {
+      toast('Este aparelho não deixa transmitir a tela pelo navegador.', 'err', 5000);
+      return;
+    }
     let newStream;
     switchBtn.disabled = true;
     try {
@@ -1081,7 +1164,7 @@ const host = (function () {
     stream.removeTrack(oldTrack);
     stream.addTrack(newTrack);
     video.srcObject = stream;
-    newTrack.addEventListener('ended', stop);
+    watchEnd(newTrack);
     relay.setStream(stream);
 
     hintTrack(newTrack, nextMode);
@@ -1108,6 +1191,7 @@ const host = (function () {
 
   startBtn.onclick = start;
   stopBtn.onclick = stop;
+  restartBtn.onclick = restartLive;
   switchBtn.onclick = switchSource;
   fsBtn.onclick = () => fullscreen(video);
 
@@ -1136,9 +1220,9 @@ const host = (function () {
   // "Mandar no Discord" só aparece se o Discord está conectado e o bot pode
   // postar — perguntado na hora, não na carga da página.
   async function showSendDiscord() {
-    const d = await account.refreshDiscord();
+    await account.refreshDiscord();
     if (!roomCode) return; // a live acabou enquanto perguntava
-    $('#send-discord').hidden = !(d.linked && d.announce);
+    $('#send-discord').hidden = !account.canAnnounce();
   }
 
   // Manda a live pro canal de lives do Discord (pelo bot, em seu nome).
@@ -1166,6 +1250,7 @@ const host = (function () {
     fs: () => fullscreen(video),
     mic: () => micBtn.onclick(),
     switchSource: () => switchSource(),
+    restart: () => restartLive(),
   };
 })();
 
@@ -1197,43 +1282,111 @@ const viewer = (function () {
   let pendingIce = []; // candidatos que chegaram antes da oferta ser aplicada
   const sig = (msg) => ws?.readyState === WebSocket.OPEN && ws.send(JSON.stringify(msg));
 
-  /* Volume da transmissão. O slider é a única fonte da verdade: video.volume
-     e video.muted só mudam por aqui. O valor fica salvo pro próximo acesso. */
+  /* Volume da transmissão, 0–200% (como o volume por pessoa do Discord).
+     O slider é a única fonte da verdade; volume.js decide se o som sai pelo
+     <video> (até 100%) ou por um ganho do Web Audio (reforço). Fica salvo. */
   const volEl = $('#viewer-volume');
   const muteBtn = $('#viewer-mute');
   const volVal = $('#viewer-vol-val');
-  let lastVol = 70; // pra onde o desmutar volta
+  const volBox = $('#viewer-vol');
+  const player = $('#viewer-player');
+  let lastVol = 100; // pra onde o desmutar volta
+  // Mudança de volume que não veio do slider (menu da janela flutuante do
+  // Firefox, controle do sistema): o slider acompanha em vez de mentir.
+  let expected = null;
+  const vol = createVolume(video, {
+    onApply: (v, plan) => {
+      expected = { muted: plan.elementMuted };
+      volEl.value = v;
+      volEl.style.setProperty('--a', Math.min(v, 100) / 2 + '%');
+      volEl.style.setProperty('--b', v / 2 + '%');
+      volVal.textContent = v + '%';
+      volVal.classList.toggle('boost', v > 100);
+      const off = v === 0;
+      const icon = '#' + volumeIcon(v);
+      if (muteBtn.querySelector('use').getAttribute('href') !== icon) nudge(muteBtn.querySelector('svg'));
+      muteBtn.querySelector('use').setAttribute('href', icon);
+      muteBtn.setAttribute('aria-label', off ? 'Ativar som' : 'Mutar');
+      muteBtn.title = off ? 'Ativar som (M)' : 'Mutar (M)';
+      if ('mediaSession' in navigator) navigator.mediaSession.playbackState = off ? 'paused' : 'playing';
+    },
+  });
+  window.__blinkVolume = vol; // diagnóstico (e os testes E2E)
 
   function setVolume(v, { save = true } = {}) {
-    v = Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
-    volEl.value = v;
-    volEl.style.setProperty('--v', v + '%');
-    volVal.textContent = v;
-    video.volume = v / 100;
-    video.muted = v === 0;
-    const off = v === 0;
-    muteBtn.querySelector('use').setAttribute('href', off ? '#i-vol-off' : v < 45 ? '#i-vol-low' : '#i-vol');
-    muteBtn.setAttribute('aria-label', off ? 'Ativar som' : 'Mutar');
-    muteBtn.title = off ? 'Ativar som (M)' : 'Mutar (M)';
-    $('#viewer-vol').classList.remove('blocked');
-    if (v > 0) $('#viewer-unmute').hidden = true;
-    if (v > 0) lastVol = v;
+    v = clampVolume(v);
+    vol.set(v);
+    volBox.classList.remove('blocked');
+    if (v > 0) { $('#viewer-unmute').hidden = true; lastVol = v; }
     if (save) prefs.write('volume', v);
     // Mexer no volume é gesto do usuário: libera o som se o navegador barrou.
     if (v > 0 && video.paused && video.srcObject) video.play().catch(() => {});
   }
-  const toggleMute = () => setVolume(video.muted ? lastVol : 0);
+  const toggleMute = () => setVolume(vol.value === 0 ? (lastVol || 100) : 0);
+  const nudgeVolume = (d) => setVolume(vol.value + d);
 
   volEl.addEventListener('input', () => setVolume(volEl.value));
   muteBtn.onclick = toggleMute;
+  // Rodinha do mouse em cima do volume: ±5%, igual ao Discord.
+  volBox.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    nudgeVolume(e.deltaY < 0 ? 5 : -5);
+  }, { passive: false });
+  video.addEventListener('volumechange', () => {
+    if (!expected || vol.plan.path === 'graph') return;
+    if (video.muted && !expected.muted) setVolume(0);
+    else if (!video.muted && expected.muted && vol.value === 0) setVolume(lastVol || 100);
+  });
   setVolume(prefs.read('volume', 100), { save: false });
 
   // Som barrado pelo navegador (entrou pelo link, sem clicar em nada): botão
   // grande em cima do vídeo — o slider pulsando passava despercebido.
   $('#viewer-unmute').onclick = () => {
-    setVolume(lastVol || 70);
+    setVolume(lastVol || 100);
     video.play().catch(() => {});
   };
+
+  /* A live não tem pausa. O navegador pausa o <video> sozinho em alguns
+     casos — fechar a janela flutuante, tecla de mídia, fone desconectado,
+     trocar o vídeo de documento — e o som "sumia" com a imagem congelada.
+     Volta a tocar; se o navegador pausar de novo em seguida (ex.: vídeo mudo
+     fora da tela), desiste até a próxima ação da pessoa. */
+  let resumes = [];
+  function keepPlaying() {
+    if (!joined || !video.srcObject || !video.paused || document.hidden) return;
+    const now = Date.now();
+    resumes = resumes.filter((t) => now - t < 5000);
+    if (resumes.length >= 3) return;
+    resumes.push(now);
+    video.play().catch(() => {});
+  }
+  video.addEventListener('pause', () => setTimeout(keepPlaying, 150));
+  video.addEventListener('leavepictureinpicture', () => setTimeout(keepPlaying, 150));
+  document.addEventListener('visibilitychange', () => { resumes = []; keepPlaying(); vol.wake(); });
+  // Qualquer toque religa o Web Audio que o sistema parou (reforço de volume).
+  addEventListener('pointerdown', () => vol.wake(), true);
+
+  // Teclas de mídia e botões da janela flutuante: "pausar" uma live = mutar.
+  if ('mediaSession' in navigator) {
+    const ms = navigator.mediaSession;
+    try {
+      ms.setActionHandler('pause', () => { if (joined && vol.value > 0) toggleMute(); });
+      ms.setActionHandler('play', () => { if (joined) { if (vol.value === 0) toggleMute(); video.play().catch(() => {}); } });
+    } catch { /* ação não suportada */ }
+  }
+
+  /* Barra de controles por cima do vídeo: some sozinha depois de 2,5 s sem
+     mexer o mouse, volta com qualquer movimento ou foco. */
+  let idleTimer = null;
+  function wakeControls() {
+    player.classList.remove('idle');
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      if (!player.matches(':focus-within') && !video.hidden) player.classList.add('idle');
+    }, 2500);
+  }
+  for (const ev of ['pointermove', 'pointerdown', 'focusin']) player.addEventListener(ev, wakeControls);
+  player.addEventListener('pointerleave', () => { if (!video.hidden) player.classList.add('idle'); });
 
   // A live chegou sem faixa de áudio: avisa que o problema não é aqui.
   function checkRemoteAudio() {
@@ -1271,7 +1424,11 @@ const viewer = (function () {
     void video.offsetWidth; // reinicia a animação de entrada
     video.classList.add('stage-in');
     checkRemoteAudio();
-    if (video.srcObject) video.srcObject.onaddtrack = checkRemoteAudio;
+    if (video.srcObject) video.srcObject.onaddtrack = () => { checkRemoteAudio(); vol.streamChanged(); };
+    wakeControls();
+    const badge = $('#viewer-badge');
+    badge.hidden = false;
+    pop(badge);
     if (pc?.connectionState === 'connected') setNet('live', 'ao vivo');
   }
 
@@ -1283,8 +1440,9 @@ const viewer = (function () {
       const wanted = lastVol;
       setVolume(0, { save: false });
       lastVol = wanted;
-      $('#viewer-vol').classList.add('blocked');
+      volBox.classList.add('blocked');
       $('#viewer-unmute').hidden = false;
+      pop($('#viewer-unmute'));
       video.play().catch(() => {});
     });
   }
@@ -1299,8 +1457,10 @@ const viewer = (function () {
     // <video> aqui era a tela preta: se a rota P2P falhasse, ficava um
     // retângulo preto com "ao vivo" em cima. O vídeo só aparece no 1º quadro.
     conn.ontrack = (e) => {
-      if (video.srcObject === e.streams[0]) return;
+      if (video.srcObject === e.streams[0]) { vol.streamChanged(); return; }
       video.srcObject = e.streams[0];
+      vol.streamChanged();
+      setMediaSession();
       video.onloadeddata = revealVideo;
       play();
       watchTuning(conn);
@@ -1474,6 +1634,7 @@ const viewer = (function () {
     sock?.close();
     viewerId = null;
     attempt = 0;
+    closePip();
     setVolume(prefs.read('volume', 100), { save: false }); // desfaz o mudo forçado do autoplay
     $('#viewer-unmute').hidden = true;
     $('#viewer-noaudio').hidden = true;
@@ -1481,6 +1642,7 @@ const viewer = (function () {
     video.onloadeddata = null;
     video.srcObject = null;
     video.hidden = true;
+    $('#viewer-badge').hidden = true;
     setup.hidden = false;
     live.hidden = true;
     document.body.classList.remove('in-room');
@@ -1501,15 +1663,72 @@ const viewer = (function () {
 
   joinBtn.onclick = join;
   leaveBtn.onclick = leave;
-  $('#viewer-fs').onclick = () => fullscreen(video);
+  // Tela cheia do player inteiro: volume e botões continuam na tela.
+  // (iPhone só deixa o <video> sozinho em tela cheia: fullscreen() cai nele.)
+  const fsPlayer = () => fullscreen(player.requestFullscreen || player.webkitRequestFullscreen ? player : video);
+  $('#viewer-fs').onclick = fsPlayer;
+
+  function setMediaSession() {
+    if (!('mediaSession' in navigator) || typeof MediaMetadata === 'undefined') return;
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: `Sala ${room} · ao vivo`, artist: 'Blink',
+      artwork: [{ src: '/icon-512.png', sizes: '512x512', type: 'image/png' }],
+    });
+  }
+
+  /* Janela flutuante. Com Document Picture-in-Picture (Chrome/Edge 116+,
+     Firefox 151+ no computador) o player inteiro vai pra janela, com
+     volume e botões; o PiP comum do <video> não tem volume nenhum, e era
+     ali que o som "bugava". Sem a API, cai no PiP comum. */
+  let pipWin = null;
+  const pipHome = document.createElement('div');
+  pipHome.className = 'pip-placeholder';
+  pipHome.textContent = 'A live está na janela flutuante.';
+
+  function closePip() {
+    if (pipWin) { pipWin.close(); return; } // o pagehide da janela devolve o player
+    if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
+  }
+
+  async function openDocPip() {
+    pipWin = await window.documentPictureInPicture.requestWindow({ width: 480, height: 270 });
+    const css = pipWin.document.createElement('link');
+    css.rel = 'stylesheet';
+    css.href = new URL('styles.css', location.href).href;
+    pipWin.document.head.append(css);
+    pipWin.document.body.classList.add('pip-doc');
+    player.replaceWith(pipHome);
+    pipWin.document.body.append(player);
+    video.play().catch(() => {}); // trocar de documento pausa o <video>
+    pipWin.addEventListener('pagehide', () => {
+      pipWin = null;
+      pipHome.replaceWith(player);
+      player.classList.remove('idle');
+      setTimeout(keepPlaying, 100);
+    }, { once: true });
+  }
+
   $('#viewer-pip').onclick = async () => {
-    if (!document.pictureInPictureEnabled) { toast('Janela flutuante não suportada.', 'err'); return; }
     try {
-      document.pictureInPictureElement
-        ? await document.exitPictureInPicture()
-        : await video.requestPictureInPicture();
+      if (pipWin || document.pictureInPictureElement) { closePip(); return; }
+      if ('documentPictureInPicture' in window) { await openDocPip(); return; }
+      if (document.pictureInPictureEnabled) { await video.requestPictureInPicture(); return; }
+      toast('Janela flutuante não suportada neste navegador.', 'err');
     } catch { toast('Não deu pra abrir a janela flutuante.', 'err'); }
   };
+
+  // Recarregar: sai e entra de novo na mesma sala, com conexão nova. Resolve
+  // imagem congelada ou som que sumiu sem a pessoa ter de achar o código.
+  async function reload() {
+    if (!joined) return;
+    const code = room;
+    spin($('#viewer-reload svg'));
+    toast('Recarregando a live…');
+    leave();
+    codeEl.value = code;
+    await join();
+  }
+  $('#viewer-reload').onclick = reload;
 
   // Link de convite: ?sala=A1B2C3 já abre na aba certa, preenchida.
   const invited = new URLSearchParams(location.search).get('sala');
@@ -1519,7 +1738,7 @@ const viewer = (function () {
     setTimeout(() => nameEl.value ? joinBtn.focus() : nameEl.focus(), 300);
   }
 
-  return { isLive: () => joined, fs: () => fullscreen(video), toggleMute, requestedJoin };
+  return { isLive: () => joined, fs: fsPlayer, toggleMute, nudgeVolume, reload, requestedJoin };
 })();
 
 /* Resposta do amigo a um "pedir pra entrar": aceito entra direto,
@@ -1851,6 +2070,16 @@ addEventListener('keydown', (e) => {
       break;
     case 'p':
       if (viewer.isLive()) $('#viewer-pip').click();
+      break;
+    case 'r':
+      if (host.isLive()) host.restart();
+      else if (viewer.isLive()) viewer.reload();
+      break;
+    case 'arrowup':
+    case 'arrowdown':
+      if (!viewer.isLive() || t instanceof HTMLButtonElement) return;
+      e.preventDefault();
+      viewer.nudgeVolume(e.key === 'ArrowUp' ? 5 : -5);
       break;
     case 'c':
       if (host.isLive()) copy(host.code(), 'Código copiado!');

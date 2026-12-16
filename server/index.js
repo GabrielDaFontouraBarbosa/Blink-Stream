@@ -8,7 +8,7 @@ import http from 'node:http';
 import { config } from './src/config.js';
 import { runMigrations, pool } from './src/db/index.js';
 import { createApp } from './src/app.js';
-import { attachSignaling, originAllowed } from './src/signaling.js';
+import { attachSignaling, isRoomOpen, originAllowed } from './src/signaling.js';
 import { attachRelay } from './src/relay.js';
 import { closeDanglingStreams } from './src/hub.js';
 import { getBot, startMiniBot, stopMiniBot } from './src/minibot.js';
@@ -21,7 +21,11 @@ await closeDanglingStreams();
 
 const server = http.createServer(createApp());
 const wss = attachSignaling(server, {
-  onRoomCreated: createAutoAnnounce({ discordIdOf, getBot, send }),
+  onRoomCreated: createAutoAnnounce({
+    discordIdOf, getBot, send,
+    botEnabled: () => !!process.env.DISCORD_TOKEN,
+    isOpen: isRoomOpen,
+  }),
 });
 const relay = attachRelay(server, { originAllowed });
 

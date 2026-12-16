@@ -35,3 +35,38 @@ export function bump(el) {
   void el.offsetWidth;
   el.classList.add('bump');
 }
+
+/* ── Bibliotecas (public/vendor/, geradas por scripts/vendor/build.mjs) ──
+   Motion: molas pela Web Animations API (a placa de vídeo anima, sem
+   travar a página). AutoAnimate: lista que anima sozinha quando entra,
+   sai ou muda de lugar um item. As duas respeitam "reduzir movimento". */
+
+import { animate, spring } from './vendor/motion.js';
+import { autoAnimate } from './vendor/auto-animate.js';
+
+const SPRING = { type: spring, stiffness: 420, damping: 16 };
+
+// Surge com mola (selo "ao vivo", botão de som).
+export function pop(el) {
+  if (REDUCED || !el) return;
+  // `scale` (e não transform): não briga com o translate de quem centraliza.
+  animate(el, { scale: [0.6, 1], opacity: [0, 1] }, SPRING);
+}
+
+// Pulinho curto em algo que mudou (ícone do volume).
+export function nudge(el) {
+  if (REDUCED || !el) return;
+  animate(el, { scale: [1.22, 1] }, SPRING);
+}
+
+// Ícone de recarregar dando uma volta.
+export function spin(el) {
+  if (REDUCED || !el) return;
+  animate(el, { rotate: ['0deg', '360deg'] }, { duration: 0.6, ease: [0.2, 0.7, 0.3, 1] });
+}
+
+// Lista viva: entra, sai e reorganiza com animação.
+export function liveList(el) {
+  if (!el) return;
+  autoAnimate(el, { duration: 240, easing: 'cubic-bezier(.2,.7,.3,1)' });
+}

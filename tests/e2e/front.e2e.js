@@ -144,6 +144,35 @@ describe('front do site', { skip: skipReason }, () => {
     assert.equal(reduced.bumped, false);
   });
 
+  // As bibliotecas (public/vendor/) de fato animam: o aviso entra pelo
+  // AutoAnimate e a mola do Motion mexe no ícone. Controle: com "reduzir
+  // movimento" do sistema, as mesmas ações não criam animação nenhuma.
+  test('bibliotecas de animação rodam; com "reduzir movimento", não', async () => {
+    const probe = async (reducedMotion) => {
+      const ctx = await browser.newContext({ reducedMotion });
+      const page = await ctx.newPage();
+      try {
+        await page.goto(server.base + '/');
+        await page.click('#tab-viewer');
+        await page.click('#viewer-join'); // sem código: mostra um aviso
+        return await page.evaluate(async () => {
+          const toast = document.querySelector('#toasts .toast');
+          const toastAnims = toast ? toast.getAnimations().length : -1;
+          const { pop } = await import('/motion.js');
+          const pill = document.querySelector('#net-pill');
+          pop(pill);
+          return { toastAnims, popAnims: pill.getAnimations().length };
+        });
+      } finally {
+        await ctx.close();
+      }
+    };
+    const on = await probe('no-preference');
+    assert.ok(on.toastAnims > 0, `aviso entrou animado (${on.toastAnims})`);
+    assert.ok(on.popAnims > 0, `mola do Motion rodou (${on.popAnims})`);
+    assert.deepEqual(await probe('reduce'), { toastAnims: 0, popAnims: 0 });
+  });
+
   test('Apoiar o Blink abre a janela com o QR PIX e fecha', async () => {
     const page = await browser.newPage();
     try {

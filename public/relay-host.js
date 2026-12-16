@@ -10,7 +10,9 @@
 
    MediaStreamTrackProcessor continua entregando frames com a aba em
    segundo plano (o host está no jogo, não no Blink), ao contrário de
-   requestAnimationFrame/timers, que o navegador congela.
+   requestAnimationFrame/timers, que o navegador congela. Sem ele (Firefox,
+   Safari), o relógio dos quadros vem de um Worker (relay-tick.js), que o
+   navegador não congela do mesmo jeito.
    ═══════════════════════════════════════════════════════════ */
 
 import { downmixToStereo } from './audio-mix.js';
@@ -55,8 +57,91 @@ function toStereo(data) {
   });
 }
 
+const HAS_PROCESSOR = () => typeof MediaStreamTrackProcessor !== 'undefined';
+
+// Chrome/Edge leem a track direto (MediaStreamTrackProcessor). Firefox e
+// Safari não têm essa API na página (o Safari só em Worker): lá o vídeo sai
+// de um <video> escondido (new VideoFrame(video)) e o áudio, de um
+// AudioWorklet. O que falta mesmo é o VideoEncoder (WebCodecs).
 export function relaySupported() {
-  return typeof VideoEncoder !== 'undefined' && typeof MediaStreamTrackProcessor !== 'undefined';
+  return typeof VideoEncoder !== 'undefined' &&
+    (HAS_PROCESSOR() || typeof VideoFrame !== 'undefined');
+}
+
+/* Fontes de quadros/áudio: devolvem uma função next() que resolve com o
+   próximo VideoFrame/AudioData, ou null quando a sessão acaba. */
+
+function processorSource(track, s) {
+  const reader = new MediaStreamTrackProcessor({ track }).readable.getReader();
+  s.readers.push(reader);
+  return () => reader.read().then((r) => (r.done ? null : r.value));
+}
+
+function videoElementSource(track, s) {
+  const el = document.createElement('video');
+  el.muted = true;
+  el.playsInline = true;
+  el.srcObject = new MediaStream([track]);
+  el.play().catch(() => {});
+  const tick = new Worker(new URL('./relay-tick.js', import.meta.url));
+  tick.postMessage({ fps: FPS });
+  let wake = null;
+  tick.onmessage = () => { const w = wake; wake = null; w?.(); };
+  s.closers.push(() => { tick.terminate(); el.srcObject = null; wake?.(); });
+  const t0 = performance.now();
+  return async () => {
+    while (s.alive) {
+      await new Promise((r) => { wake = r; });
+      if (!s.alive) break;
+      if (el.readyState < 2 || !el.videoWidth) continue;
+      try {
+        return new VideoFrame(el, { timestamp: Math.round((performance.now() - t0) * 1000) });
+      } catch { /* quadro ainda não disponível */ }
+    }
+    return null;
+  };
+}
+
+async function workletAudioSource(track, s) {
+  if (typeof AudioWorkletNode === 'undefined' || typeof AudioData === 'undefined') return null;
+  const ctx = new AudioContext();
+  s.closers.push(() => ctx.close().catch(() => {}));
+  try {
+    await ctx.audioWorklet.addModule(new URL('./relay-audio-worklet.js', import.meta.url));
+    if (ctx.state !== 'running') await ctx.resume();
+  } catch { return null; }
+  if (ctx.state !== 'running') return null; // sem gesto (Safari): não dá
+  const src = ctx.createMediaStreamSource(new MediaStream([track]));
+  const node = new AudioWorkletNode(ctx, 'blink-capture');
+  const sink = ctx.createGain();
+  sink.gain.value = 0; // só pra manter o nó processando; nada sai na caixa
+  src.connect(node).connect(sink).connect(ctx.destination);
+
+  const queue = [];
+  let wake = null;
+  let samples = 0;
+  node.port.onmessage = ({ data }) => {
+    const { planes, sampleRate } = data;
+    const frames = planes[0].length;
+    const flat = new Float32Array(frames * planes.length);
+    planes.forEach((p, i) => flat.set(p, i * frames));
+    const audio = new AudioData({
+      format: 'f32-planar', sampleRate, numberOfFrames: frames, numberOfChannels: planes.length,
+      timestamp: Math.round((samples / sampleRate) * 1e6), data: flat,
+    });
+    samples += frames;
+    if (queue.length > 50) queue.shift()?.close(); // encoder parado: não acumula
+    queue.push(audio);
+    const w = wake; wake = null; w?.();
+  };
+  s.closers.push(() => { node.port.onmessage = null; wake?.(); });
+  return async () => {
+    while (s.alive) {
+      if (queue.length) return queue.shift();
+      await new Promise((r) => { wake = r; });
+    }
+    return null;
+  };
 }
 
 function fit(w, h) {
@@ -161,9 +246,7 @@ export function createRelayPublisher({ onViewers = () => {}, log = () => {} } = 
   /* ── vídeo ─────────────────────────────────────────────── */
 
   async function runVideo(s, track) {
-    const processor = new MediaStreamTrackProcessor({ track });
-    const reader = processor.readable.getReader();
-    s.readers.push(reader);
+    const next = HAS_PROCESSOR() ? processorSource(track, s) : videoElementSource(track, s);
     let encoder = null;
     let dims = null;
     let lastTs = -Infinity;
@@ -173,8 +256,8 @@ export function createRelayPublisher({ onViewers = () => {}, log = () => {} } = 
 
     try {
       while (s.alive) {
-        const { value: frame, done } = await reader.read();
-        if (done || !s.alive) { frame?.close(); break; }
+        const frame = await next();
+        if (!frame || !s.alive) { frame?.close(); break; }
 
         // Limita o FPS (tela pode vir a 60).
         if (frame.timestamp - lastTs < 1e6 / FPS - 4000) { frame.close(); continue; }
@@ -227,15 +310,14 @@ export function createRelayPublisher({ onViewers = () => {}, log = () => {} } = 
 
   async function runAudio(s, track) {
     if (typeof AudioEncoder === 'undefined') { unsupported('audio', 'codec'); return; }
-    const processor = new MediaStreamTrackProcessor({ track });
-    const reader = processor.readable.getReader();
-    s.readers.push(reader);
+    const next = HAS_PROCESSOR() ? processorSource(track, s) : await workletAudioSource(track, s);
+    if (!next) { if (s.alive) unsupported('audio', 'browser'); return; }
     let encoder = null;
 
     try {
       while (s.alive) {
-        const { value: data, done } = await reader.read();
-        if (done || !s.alive) { data?.close(); break; }
+        const data = await next();
+        if (!data || !s.alive) { data?.close(); break; }
         counters.audioFrames++;
         counters.audioInputChannels = data.numberOfChannels;
         if (!encoder) {
@@ -276,7 +358,7 @@ export function createRelayPublisher({ onViewers = () => {}, log = () => {} } = 
   function startPipelines() {
     if (!stream) return;
     notes.clear();
-    // Firefox/Safari: sem MediaStreamTrackProcessor/VideoEncoder. Conecta
+    // Navegador sem VideoEncoder (Safari antigo, Firefox < 130). Conecta
     // mesmo assim só pra avisar quem está no Discord.
     if (!relaySupported()) { unsupported('video', 'browser'); return; }
     const s = { alive: true, readers: [], closers: [], clones: [] };

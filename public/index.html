@@ -46,6 +46,7 @@
   <symbol id="i-vol" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/></symbol>
   <symbol id="i-vol-low" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></symbol>
   <symbol id="i-vol-off" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="m22 9-6 6M16 9l6 6"/></symbol>
+  <symbol id="i-reload" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></symbol>
   <symbol id="i-pip" viewBox="0 0 24 24"><path d="M21 9V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h4"/><rect x="12" y="13" width="10" height="7" rx="2"/></symbol>
   <symbol id="i-stop" viewBox="0 0 24 24"><path d="M18.36 6.64A9 9 0 0 1 20.77 15M6.16 6.16a9 9 0 1 0 12.68 12.68M12 2v4M2 2l20 20"/></symbol>
   <symbol id="i-radio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M4.93 19.07a10 10 0 0 1 0-14.14M7.76 16.24a6 6 0 0 1 0-8.49M16.24 7.76a6 6 0 0 1 0 8.49M19.07 4.93a10 10 0 0 1 0 14.14"/></symbol>
@@ -177,6 +178,7 @@
             <button id="host-mic" class="iconbtn" aria-label="Mudo" title="Mudo (M)"><svg class="ic"><use href="#i-mic"/></svg></button>
             <button id="host-switch" class="iconbtn" aria-label="Trocar fonte" title="Trocar pra câmera (S)"><svg class="ic"><use href="#i-swap"/></svg></button>
             <button id="host-fs" class="iconbtn" aria-label="Tela cheia" title="Tela cheia (F)"><svg class="ic"><use href="#i-expand"/></svg></button>
+            <button id="host-restart" class="btn btn-outline btn-sm" type="button" title="Escolher a tela de novo sem fechar a sala (R)"><svg class="ic"><use href="#i-reload"/></svg>Reiniciar live</button>
             <span class="ctrl-spacer"></span>
             <button id="host-stop" class="btn btn-danger"><svg class="ic"><use href="#i-stop"/></svg>Encerrar transmissão</button>
           </div>
@@ -197,7 +199,7 @@
             <ul id="viewer-list" class="viewer-list"><li class="empty">Esperando alguém entrar…</li></ul>
           </div>
 
-          <p class="shortcuts"><kbd>M</kbd> mudo <kbd>S</kbd> trocar fonte <kbd>F</kbd> tela cheia <kbd>C</kbd> copiar código</p>
+          <p class="shortcuts"><kbd>M</kbd> mudo <kbd>S</kbd> trocar fonte <kbd>R</kbd> reiniciar <kbd>F</kbd> tela cheia <kbd>C</kbd> copiar código</p>
         </div>
       </section>
 
@@ -228,24 +230,33 @@
         </div>
 
         <div id="viewer-live" hidden>
-          <div class="stage-wrap">
+          <div id="viewer-player" class="stage-wrap player">
             <div id="tuning" class="tuning"><span></span><span></span><span></span><p>Sintonizando…</p></div>
             <video id="remote-video" class="stage" autoplay playsinline></video>
+            <span id="viewer-badge" class="player-badge" hidden><span class="live-dot"></span>Ao vivo</span>
             <span id="viewer-noaudio" class="stage-flag" hidden>Live sem som: o host não está mandando áudio</span>
             <button id="viewer-unmute" class="unmute-cta" type="button" hidden><svg class="ic"><use href="#i-vol"/></svg>Toque pra ouvir</button>
+
+            <div class="player-bar">
+              <div id="viewer-vol" class="vol">
+                <button id="viewer-mute" class="pbtn" type="button" aria-label="Mutar" title="Mutar (M)"><svg class="ic"><use href="#i-vol"/></svg></button>
+                <div class="vol-pop">
+                  <input id="viewer-volume" class="vol-range" type="range" min="0" max="200" step="1" value="100" aria-label="Volume da transmissão (até 200%)" />
+                  <output id="viewer-vol-val" class="vol-val mono" for="viewer-volume">100%</output>
+                </div>
+              </div>
+              <span class="ctrl-spacer"></span>
+              <button id="viewer-reload" class="pbtn" type="button" aria-label="Recarregar a live" title="Recarregar a live (R)"><svg class="ic"><use href="#i-reload"/></svg></button>
+              <button id="viewer-pip" class="pbtn" type="button" aria-label="Janela flutuante" title="Janela flutuante (P)"><svg class="ic"><use href="#i-pip"/></svg></button>
+              <button id="viewer-fs" class="pbtn" type="button" aria-label="Tela cheia" title="Tela cheia (F)"><svg class="ic"><use href="#i-expand"/></svg></button>
+            </div>
           </div>
           <div class="ctrlbar">
-            <button id="viewer-fs" class="iconbtn" aria-label="Tela cheia" title="Tela cheia (F)"><svg class="ic"><use href="#i-expand"/></svg></button>
-            <button id="viewer-pip" class="iconbtn" aria-label="Janela flutuante" title="Janela flutuante (P)"><svg class="ic"><use href="#i-pip"/></svg></button>
-            <div id="viewer-vol" class="vol">
-              <button id="viewer-mute" class="iconbtn iconbtn-flat" aria-label="Mutar" title="Mutar (M)"><svg class="ic"><use href="#i-vol"/></svg></button>
-              <input id="viewer-volume" class="vol-range" type="range" min="0" max="100" step="1" value="100" aria-label="Volume da transmissão" />
-              <output id="viewer-vol-val" class="vol-val mono" for="viewer-volume">100</output>
-            </div>
+            <span class="ctrl-hint">Passe o mouse no vídeo pros controles. Volume até 200%, como no Discord.</span>
             <span class="ctrl-spacer"></span>
             <button id="viewer-leave" class="btn btn-outline">Sair da sala</button>
           </div>
-          <p class="shortcuts"><kbd>F</kbd> tela cheia <kbd>P</kbd> flutuante <kbd>M</kbd> mudo</p>
+          <p class="shortcuts"><kbd>M</kbd> mudo <kbd>↑</kbd><kbd>↓</kbd> volume <kbd>R</kbd> recarregar <kbd>F</kbd> tela cheia <kbd>P</kbd> flutuante</p>
         </div>
       </section>
 

@@ -83,6 +83,38 @@ test('a caixa "Avisar no Discord" aparece só com Discord vinculado e manda anno
   }
 });
 
+// O bug do "não vai automático": o serviço acorda com a visita e o bot ainda
+// está logando quando a página carrega (announce: false, bot: true). Antes a
+// caixa sumia e a sala abria com announce: false.
+test('bot ainda ligando na carga da página: a caixa aparece e a sala pede o aviso', { skip: skipReason, timeout: 60000 }, async () => {
+  const srv = await startServer();
+  const browser = await launchBrowser();
+  try {
+    const ctx = await browser.newContext();
+    await ctx.addInitScript(FAKE_DISPLAY);
+    await ctx.route('**/api/me', async (route) => {
+      try {
+        const res = await route.fetch();
+        const body = await res.json();
+        if (body.user) body.discord = { enabled: true, linked: true, announce: false, bot: true };
+        await route.fulfill({ response: res, json: body });
+      } catch { /* pedido descartado pelo reload da página */ }
+    });
+    const page = await ctx.newPage();
+    await page.goto(srv.base);
+    assert.equal(await signUp(page, uniqueUser('ann')), 200);
+    await page.reload();
+    await page.waitForSelector('#host-discord-opt', { state: 'visible', timeout: 5000 });
+    const msg = await openRoom(page);
+    assert.equal(msg.announce, true);
+    await page.waitForSelector('#send-discord', { state: 'visible', timeout: 5000 });
+    await ctx.close();
+  } finally {
+    await browser.close();
+    await srv.stop();
+  }
+});
+
 test('sala aberta com announce chama o anúncio com o código e a conta certos', { skip: skipReason, timeout: 60000 }, async () => {
   // A config lê o endereço público no import: a porta vem antes.
   const port = await new Promise((res) => {

@@ -34,11 +34,15 @@ export function liveMessage({ name, code, title, url, startedAt, activity = fals
   const embed = new EmbedBuilder()
     .setColor(RED)
     .setTitle(`🔴 ${name} está ao vivo no Blink`)
+    .setURL(url)
     .setDescription(title || 'Chega mais, a tela tá aberta.')
     .addFields({ name: 'Sala', value: `\`${code}\``, inline: true })
     .setFooter({ text: activity ? 'Mini Blink · assista aqui mesmo ou no navegador' : 'Mini Blink · clique em Assistir pra abrir a live' })
     .setTimestamp(new Date(startedAt));
-  return { embeds: [embed], components: [buttons(url, { code, activity })], allowedMentions: { parse: [] } };
+  // O link também vai no texto: botão de link não aparece em todo lugar
+  // (notificação, prévia do celular, cliente antigo) e não dá pra copiar.
+  // Entre < > o Discord não gera uma segunda prévia em cima do embed.
+  return { content: `Assistir: <${url}>`, embeds: [embed], components: [buttons(url, { code, activity })], allowedMentions: { parse: [] } };
 }
 
 export function endedMessage({ name, code, title, url, startedAt, endedAt = Date.now() }) {
@@ -53,5 +57,6 @@ export function endedMessage({ name, code, title, url, startedAt, endedAt = Date
     )
     .setFooter({ text: 'Mini Blink' })
     .setTimestamp(new Date(endedAt));
-  return { embeds: [embed], components: [buttons(url, { ended: true })], allowedMentions: { parse: [] } };
+  // content vazio: tira o link (e a menção) do texto quando a live acaba.
+  return { content: '', embeds: [embed], components: [buttons(url, { ended: true })], allowedMentions: { parse: [] } };
 }
