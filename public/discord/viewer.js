@@ -14,6 +14,7 @@
    ═══════════════════════════════════════════════════════════ */
 
 import { audioDecoderConfig, createFailureTracker, mergeConfig } from './player-logic.js';
+import { clampVolume, volumeIcon } from '../volume-plan.js';
 
 const ROOM_RE = /^[0-9A-F]{6}$/;
 const KIND_VIDEO = 1;
@@ -31,6 +32,7 @@ const SLOW_START_MS = 8000; // sem imagem nesse tempo: oferece abrir no navegado
 
 const stats = { videoFrames: 0, audioChunks: 0, keyRequests: 0, videoDecoders: 0, codec: null, state: 'boot' };
 window.__miniBlink = stats; // usado nos testes automatizados
+window.__miniBlinkAudio = () => ({ ctx: audioCtx, gain: gainNode });
 
 let sdk = null;
 let roomCode = '';
@@ -51,8 +53,21 @@ function panel(title, msg, { form = false, actions = false, retry = false } = {}
 // nova, depois de uma queda) mostra de novo.
 let videoShown = false;
 
+// Barra de controles: some depois de 2,5 s parada, volta com mouse/toque.
+let idleTimer = null;
+function wakeControls() {
+  document.body.classList.remove('idle');
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => {
+    if (videoShown && !$('#controls').matches(':focus-within')) document.body.classList.add('idle');
+  }, 2500);
+}
+for (const ev of ['pointermove', 'pointerdown', 'keydown']) addEventListener(ev, wakeControls, true);
+
 function showVideo() {
   videoShown = true;
+  $('#controls').hidden = false;
+  wakeControls();
   $('#panel').hidden = true;
   canvas.classList.add('on');
   $('#badge').classList.add('on');
@@ -108,6 +123,16 @@ async function discordSetup() {
     new Promise((_, reject) => setTimeout(() => reject(new Error('Discord não respondeu')), 10000)),
   ]);
   sdk = instance;
+  // Janelinha (PiP) do Discord é só imagem por padrão: nada ali recebe
+  // clique, nem "Ligar o som" nem o volume. Esta opção (só computador e
+  // web, segundo a doc do Embedded App SDK) deixa a janelinha interativa.
+  instance.commands.setConfig({ use_interactive_pip: true }).catch(() => {});
+  // Trocou de modo (tela cheia ↔ janelinha ↔ grade): layout compacto e
+  // tenta religar o som, que o Discord pode ter suspendido na troca.
+  instance.subscribe('ACTIVITY_LAYOUT_MODE_UPDATE', ({ layout_mode: mode }) => {
+    document.body.classList.toggle('pip', mode === 1);
+    wakeSound();
+  }).catch(() => {});
   return sdk;
 }
 
@@ -138,17 +163,87 @@ async function findRoom() {
 
 /* ── áudio ───────────────────────────────────────────────── */
 
+// O som da Activity sempre passa pelo Web Audio (o vídeo vem por WebCodecs,
+// não há <video>), então o volume é um GainNode: 0–200%, como o do Discord.
 let audioCtx = null;
+let gainNode = null;
 let audioDecoder = null;
 let playhead = 0;
+let wantSound = false; // a pessoa já ligou o som uma vez
 
-$('#sound').onclick = async () => {
-  try {
-    audioCtx ??= new AudioContext({ latencyHint: 'interactive' });
-    await audioCtx.resume();
-    $('#sound').hidden = true;
-  } catch { /* sem áudio neste aparelho */ }
+const store = {
+  read(k, d) { try { const v = localStorage.getItem('mb:' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  write(k, v) { try { localStorage.setItem('mb:' + k, JSON.stringify(v)); } catch { /* iframe sem storage */ } },
 };
+let volume = clampVolume(store.read('volume', 100));
+let lastVolume = volume || 100;
+
+function renderVolume() {
+  const el = $('#volume');
+  el.value = volume;
+  el.style.setProperty('--a', Math.min(volume, 100) / 2 + '%');
+  el.style.setProperty('--b', volume / 2 + '%');
+  $('#vol-val').textContent = volume + '%';
+  $('#vol-val').classList.toggle('boost', volume > 100);
+  $('#mute use').setAttribute('href', '#' + volumeIcon(volume));
+  $('#mute').setAttribute('aria-label', volume === 0 ? 'Ativar som' : 'Mutar');
+}
+
+function setVolume(v) {
+  volume = clampVolume(v);
+  if (volume > 0) lastVolume = volume;
+  store.write('volume', volume);
+  if (gainNode) gainNode.gain.setTargetAtTime(volume / 100, audioCtx.currentTime, 0.02);
+  renderVolume();
+  if (volume > 0) unlockSound(); // mexer no volume é gesto: liga o som
+}
+
+// AudioContext a 48 kHz: o Opus decodifica nessa taxa, então nenhum buffer
+// precisa ser reamostrado (reamostrar pedaço por pedaço gera estalos).
+function makeContext() {
+  try { return new AudioContext({ latencyHint: 'interactive', sampleRate: 48000 }); } catch { /* taxa recusada */ }
+  return new AudioContext({ latencyHint: 'interactive' });
+}
+
+async function unlockSound() {
+  try {
+    if (!audioCtx) {
+      audioCtx = makeContext();
+      gainNode = audioCtx.createGain();
+      gainNode.gain.value = volume / 100;
+      gainNode.connect(audioCtx.destination);
+      // O Discord suspende o áudio do iframe em alguns casos (janelinha,
+      // app minimizado, troca de saída de som). Antes o botão "Ligar o som"
+      // já tinha sumido e a live ficava muda até reabrir a Activity.
+      audioCtx.onstatechange = syncSoundButton;
+    }
+    wantSound = true;
+    await audioCtx.resume();
+  } catch { /* sem áudio neste aparelho */ }
+  syncSoundButton();
+}
+
+function syncSoundButton() {
+  const running = audioCtx?.state === 'running';
+  stats.audioState = audioCtx?.state ?? 'none';
+  $('#sound').hidden = running || !audioDecoder || stats.noAudio;
+  $('#sound-label').textContent = wantSound ? 'Religar o som' : 'Ligar o som';
+}
+
+// Tenta religar sem esperar a pessoa achar o botão.
+function wakeSound() {
+  if (wantSound && audioCtx && audioCtx.state !== 'running' && audioCtx.state !== 'closed') {
+    audioCtx.resume().then(syncSoundButton, () => {});
+  }
+}
+
+$('#sound').onclick = unlockSound;
+$('#mute').onclick = () => setVolume(volume === 0 ? lastVolume : 0);
+$('#volume').addEventListener('input', (e) => setVolume(e.target.value));
+$('#vol').addEventListener('wheel', (e) => { e.preventDefault(); setVolume(volume + (e.deltaY < 0 ? 5 : -5)); }, { passive: false });
+addEventListener('pointerdown', wakeSound, true);
+document.addEventListener('visibilitychange', wakeSound);
+renderVolume();
 
 function playAudio(data) {
   if (!audioCtx || audioCtx.state !== 'running') { data.close(); return; }
@@ -163,9 +258,10 @@ function playAudio(data) {
   if (playhead < now + AUDIO_LEAD / 2 || playhead > now + AUDIO_MAX_LAG) playhead = now + AUDIO_LEAD;
   const src = audioCtx.createBufferSource();
   src.buffer = buf;
-  src.connect(audioCtx.destination);
+  src.connect(gainNode);
   src.start(playhead);
   playhead += buf.duration;
+  stats.audioPlayed = (stats.audioPlayed ?? 0) + 1;
 }
 
 function markNoAudio(on, text = 'Live sem som') {
@@ -173,6 +269,7 @@ function markNoAudio(on, text = 'Live sem som') {
   $('#noaudio').textContent = text;
   $('#noaudio').hidden = !on;
   if (on) $('#sound').hidden = true;
+  else syncSoundButton();
 }
 
 async function setupAudio(cfg) {
@@ -192,7 +289,7 @@ async function setupAudio(cfg) {
     error: (e) => { stats.audioError = e?.message ?? 'erro'; audioDecoder = null; markNoAudio(true, 'Som não abriu aqui'); },
   });
   audioDecoder.configure(conf);
-  if (!audioCtx || audioCtx.state !== 'running') $('#sound').hidden = false;
+  syncSoundButton();
 }
 
 /* ── vídeo ───────────────────────────────────────────────── */
@@ -253,6 +350,21 @@ function onVideoError(gen) {
   hideVideo();
   panel('O vídeo não abriu no Discord', 'Este aparelho não conseguiu mostrar a live aqui. Abra no navegador.', { actions: true, retry: true });
 }
+
+// Recarregar: conexão nova com o relay (imagem congelada, som sumido).
+$('#reload').onclick = () => {
+  if (!roomCode) return;
+  failures.reset();
+  retry = 0;
+  const old = ws;
+  ws = null;
+  old?.close();
+  clearInterval(pingTimer);
+  clearTimeout(slowTimer);
+  config = { video: null, audio: null };
+  hideVideo();
+  connect();
+};
 
 $('#retry-video').onclick = () => {
   failures.reset();
