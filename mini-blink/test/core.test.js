@@ -51,9 +51,13 @@ test('mensagens: ao vivo tem botão Assistir ativo; encerrada desativado', () =>
   assert.equal(btnOn.url, live.url);
   assert.equal(btnOn.disabled, false);
   assert.match(on.embeds[0].toJSON().title, /ao vivo/);
+  // Link no texto também (clicável e copiável), sem gerar 2ª prévia.
+  assert.equal(on.content, `Assistir: <${live.url}>`);
+  assert.equal(on.embeds[0].toJSON().url, live.url);
 
   const off = endedMessage({ ...live, endedAt: live.startedAt + 30 * 60000 });
   const btnOff = off.components[0].toJSON().components[0];
   assert.equal(btnOff.disabled, true);
   assert.equal(off.embeds[0].toJSON().fields[1].value, '30 min');
+  assert.equal(off.content, '', 'live encerrada: o link sai do texto');
 });

@@ -94,7 +94,11 @@ export function createApp() {
       discord: {
         enabled: discordLoginEnabled,       // dá pra vincular?
         linked: !!discordId,                // já vinculou?
-        announce: !!getBot()?.canAnnounce(), // o bot pode postar a live?
+        announce: !!getBot()?.canAnnounce(), // o bot pode postar a live agora?
+        // O bot existe (pode estar ligando: no Render ele loga segundos depois
+        // de o serviço acordar). A caixa "Avisar no Discord" depende disto,
+        // não de `announce`: o servidor espera o bot ficar pronto.
+        bot: !!getBot() || !!process.env.DISCORD_TOKEN,
       },
     });
   }));
@@ -156,6 +160,10 @@ export function createApp() {
     if (!code || !isRoomOpen(code)) return fail('not_live');
     const discordId = await discord.discordIdOf(req.user.id);
     if (!discordId) return fail('not_linked');
+    // Bot ainda logando (serviço acabou de acordar): espera um pouco.
+    for (let i = 0; i < 10 && !getBot()?.canAnnounce() && process.env.DISCORD_TOKEN; i++) {
+      await new Promise((r) => setTimeout(r, 2000));
+    }
     const bot = getBot();
     if (!bot) return fail('bot_offline');
     const title = String(req.body?.title ?? '').trim().slice(0, 200);

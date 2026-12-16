@@ -98,7 +98,7 @@ export function startBot(env = process.env, { dataDir = DEFAULT_DATA_DIR } = {})
     };
     const payload = liveMessage(live);
     // Menção só pra aparecer o nome clicável; allowedMentions vazio = ninguém é pingado.
-    if (mention) payload.content = `<@${userId}> abriu uma live!`;
+    if (mention) payload.content = `<@${userId}> abriu uma live! ${payload.content}`;
     const message = await channel.send(payload);
     store.add({ ...live, messageId: message.id });
     return message;

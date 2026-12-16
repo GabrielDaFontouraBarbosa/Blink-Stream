@@ -301,7 +301,7 @@ const account = (function () {
   const signupForm = $('#signup-form');
   const errEl = $('#auth-error');
   let me = null;
-  let discord = { enabled: false, linked: false, announce: false };
+  let discord = { enabled: false, linked: false, announce: false, bot: false };
   let site = { discordLogin: false, supportUrl: null };
 
   const ERRORS = {
@@ -493,8 +493,10 @@ const account = (function () {
     btn.hidden = !me || !discord.enabled;
     $('#discord-label').textContent = discord.linked ? 'Desconectar Discord' : 'Conectar Discord';
     btn.title = discord.linked ? 'Seu Discord está conectado' : 'Conecte pra mandar suas lives no Discord';
-    // "Avisar no Discord" só para quem vinculou e com o bot pronto pra postar.
-    $('#host-discord-opt').hidden = !(me && discord.linked && discord.announce);
+    // "Avisar no Discord" para quem vinculou, se o Blink tem bot. Não espera
+    // o bot estar pronto: ele loga segundos depois de o servidor acordar, e a
+    // caixa escondida nesse intervalo era o "não vai automático".
+    $('#host-discord-opt').hidden = !canAnnounce();
   }
 
   $('#discord-btn').onclick = async () => {
@@ -541,6 +543,10 @@ const account = (function () {
 
   // Status do Discord de AGORA (o da carga da página pode estar velho: o bot
   // ainda ligando depois de um deploy, ou o Discord conectado em outra aba).
+  function canAnnounce() {
+    return !!(me && discord.linked && (discord.bot || discord.announce));
+  }
+
   async function refreshDiscord() {
     try {
       const r = await fetch('/api/me', { credentials: 'same-origin', cache: 'no-store' });
@@ -550,7 +556,7 @@ const account = (function () {
     return discord;
   }
 
-  return { get me() { return me; }, get discord() { return discord; }, get site() { return site; }, load, open, refreshDiscord, signInDiscord };
+  return { get me() { return me; }, get discord() { return discord; }, get site() { return site; }, load, open, refreshDiscord, signInDiscord, canAnnounce };
 })();
 
 await account.load();
@@ -647,6 +653,7 @@ const host = (function () {
     log: (...a) => console.info(...a),
   });
   let discordViewers = 0;
+  let announcing = false; // pediu o aviso automático no Discord nesta sala
   let ws = null;
   let heartbeat = null;
   let roomCode = '';
@@ -871,7 +878,7 @@ const host = (function () {
     sock.onopen = () => {
       sock.send(JSON.stringify(resume
         ? { type: 'host-resume', roomCode, source: mode }
-        : { type: 'host-create-room', source: mode, announce: wantsAnnounce() }));
+        : { type: 'host-create-room', source: mode, announce: (announcing = wantsAnnounce()) }));
       // Proxies (Railway incluso) matam WebSocket ocioso. Um ping leve segura.
       clearInterval(heartbeat);
       heartbeat = setInterval(() => sig({ type: 'ping' }), 20000);
@@ -895,6 +902,7 @@ const host = (function () {
           showLive();
           chat.attach(sock);
           chat.push('', 'Sala aberta. Manda o código pra galera.', true);
+          if (announcing) chat.push('', 'Avisando no Discord…', true);
           break;
 
         case 'discord-announced':
@@ -1003,7 +1011,8 @@ const host = (function () {
 
     prefs.write('audio', wantAudio);
     prefs.write('discord', discordOptEl.checked);
-    await loadIce();
+    // Status do Discord de agora (vinculou em outra aba, bot acabou de ligar).
+    await Promise.all([loadIce(), account.refreshDiscord()]);
 
     const noAudio = wantAudio && mode !== 'camera' && !stream.getAudioTracks().length;
     $('#host-noaudio').hidden = !noAudio;
@@ -1136,9 +1145,9 @@ const host = (function () {
   // "Mandar no Discord" só aparece se o Discord está conectado e o bot pode
   // postar — perguntado na hora, não na carga da página.
   async function showSendDiscord() {
-    const d = await account.refreshDiscord();
+    await account.refreshDiscord();
     if (!roomCode) return; // a live acabou enquanto perguntava
-    $('#send-discord').hidden = !(d.linked && d.announce);
+    $('#send-discord').hidden = !account.canAnnounce();
   }
 
   // Manda a live pro canal de lives do Discord (pelo bot, em seu nome).

@@ -17,16 +17,41 @@ export function announceMessage(code) {
   return ANNOUNCE_ERRORS[code]?.[1] ?? 'Não deu pra avisar no Discord agora.';
 }
 
-// Quem não vinculou o Discord, ou bot sem canal: não avisa nada (a caixa nem
-// aparece pra essa pessoa). O resultado vai pro host como 'discord-announced'.
-export function createAutoAnnounce({ discordIdOf, getBot, send }) {
+// Quanto esperar o bot ficar pronto. No Render grátis o serviço acorda com a
+// primeira visita: a página carrega antes de o bot terminar o login no
+// Discord. Antes, o anúncio desistia na hora e a live não era avisada.
+export const BOT_WAIT_MS = 60_000;
+const BOT_POLL_MS = 2_000;
+
+// Sem bot nenhum (DISCORD_TOKEN ausente) ou sem Discord vinculado: não avisa
+// nada. Com bot ainda ligando: espera até BOT_WAIT_MS e, se não der, conta
+// pro host o motivo. O resultado vai pro host como 'discord-announced'.
+export function createAutoAnnounce({
+  discordIdOf, getBot, send,
+  botEnabled = () => !!getBot(), // DISCORD_TOKEN definido (o bot pode ainda nem ter subido)
+  isOpen = () => true,
+  waitMs = BOT_WAIT_MS, pollMs = BOT_POLL_MS,
+  sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+}) {
   return async function autoAnnounce({ user, code, ws }) {
-    const bot = getBot();
-    if (!bot?.canAnnounce()) return { skipped: 'bot' };
+    if (!botEnabled()) return { skipped: 'bot' };
     const discordUserId = await discordIdOf(user.id);
     if (!discordUserId) return { skipped: 'not_linked' };
+
+    for (let waited = 0; !getBot()?.canAnnounce() && waited < waitMs; waited += pollMs) {
+      await sleep(pollMs);
+      if (!isOpen(code)) return { skipped: 'closed' }; // a live acabou enquanto esperava
+    }
+    const bot = getBot();
+    if (!bot) {
+      send(ws, { type: 'discord-announced', ok: false, error: 'bot_offline', message: announceMessage('bot_offline') });
+      return { ok: false, error: 'bot_offline' };
+    }
+
     let r;
     try {
+      // Bot ainda fora depois da espera: o announce() diz o motivo exato
+      // (bot_offline ou no_channel) em vez de um silêncio.
       r = await bot.announce({ discordUserId, code });
     } catch (err) {
       console.warn('Mini Blink: anúncio automático falhou —', err.message);
