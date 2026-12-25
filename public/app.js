@@ -6,7 +6,10 @@
    ═══════════════════════════════════════════════════════════ */
 
 import { createRelayPublisher } from './relay-host.js';
-import { bump, liveList, nudge, pop, spin, spotlight } from './motion.js';
+import { displayOptions, leaksCallAudio, readSound, SOUNDS } from './capture-plan.js';
+import { createEye } from './eye.js';
+import { bump, liveList, nudge, pop, spin, spotlight, swapPane, swapView } from './motion.js';
+import { sendPlan } from './send-plan.js';
 import { createVolume } from './volume.js';
 import { clampVolume, volumeIcon } from './volume-plan.js';
 
@@ -18,6 +21,9 @@ const $ = (s) => document.querySelector(s);
   document.fonts?.load('850 100px Anybody').then(go, go);
   setTimeout(go, 1200);
 })();
+
+const eye = createEye($('#eye'));
+eye.set('open');
 
 /* Mensagem quebrada não deve derrubar o handler inteiro: sem isso, um
    frame corrompido interrompe o onmessage e a sala trava sem nenhum
@@ -119,6 +125,7 @@ function actionToast(text, actions, ms = 20000, onTimeout) {
     el.append(b);
   }
   $('#toasts').append(el);
+  return () => { clearTimeout(timer); remove(); };
 }
 
 /* ── Service worker (PWA + avisos push) ────────────────────── */
@@ -141,6 +148,15 @@ const tabs = (function () {
   }
 
   function go(name) {
+    const before = btns.findIndex((b) => b.classList.contains('active'));
+    const after = btns.findIndex((b) => b.dataset.tab === name);
+    // Ao vivo, a troca é seca: a placa de vídeo está ocupada com a live.
+    const still = before === after || document.body.classList.contains('in-room');
+    if (still) show(name);
+    else swapPane($('.console'), () => show(name), Math.sign(after - before));
+  }
+
+  function show(name) {
     btns.forEach((b) => {
       const on = b.dataset.tab === name;
       b.classList.toggle('active', on);
@@ -153,6 +169,7 @@ const tabs = (function () {
       p.classList.toggle('active', p.id === 'pane-' + name);
     });
     moveInk();
+    return $('#pane-' + name);
   }
 
   btns.forEach((b, i) => {
@@ -174,27 +191,10 @@ const tabs = (function () {
   document.fonts?.ready.then(moveInk);
   requestAnimationFrame(moveInk);
 
-  return { go };
+  return { go, current: () => document.querySelector('.tab.active')?.dataset.tab };
 })();
 
 /* ── Utilitários ───────────────────────────────────────────── */
-
-function scramble(el, final, dur = 650) {
-  if (REDUCED) { el.textContent = final; return; }
-  const CHARS = '0123456789ABCDEF';
-  const t0 = performance.now();
-  (function tick(now) {
-    const p = Math.min(1, (now - t0) / dur);
-    const locked = Math.floor(p * final.length);
-    let out = '';
-    for (let i = 0; i < final.length; i++) {
-      out += i < locked ? final[i] : CHARS[(Math.random() * CHARS.length) | 0];
-    }
-    el.textContent = out;
-    if (p < 1) requestAnimationFrame(tick);
-    else el.textContent = final;
-  })(t0);
-}
 
 function fullscreen(el) {
   const d = document;
@@ -208,17 +208,64 @@ function fullscreen(el) {
   else toast('Tela cheia não disponível aqui.', 'err');
 }
 
-async function copy(text, msg) {
-  try {
-    await navigator.clipboard.writeText(text);
-    toast(msg, 'ok');
-  } catch {
-    toast('Não consegui copiar. Copia na mão: ' + text, 'err', 6000);
-  }
+/* Copiar: responde na hora, no próprio botão (o <span> dele vira "Copiado"),
+   sem aviso por cima da tela. `field` é o campo com o texto: se o navegador
+   negar a área de transferência, ele fica selecionado pra um Ctrl+C. */
+async function writeClipboard(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* sem HTTPS ou permissão */ }
+  const tmp = document.createElement('textarea');
+  tmp.className = 'offscreen';
+  tmp.value = text;
+  document.body.append(tmp);
+  tmp.select();
+  const ok = document.execCommand('copy');
+  tmp.remove();
+  return ok;
+}
+
+const copied = new Map(); // botão → timer do "Copiado" que está na tela
+function showCopied(btn) {
+  const label = btn.querySelector('span');
+  const icon = btn.querySelector('use');
+  if (copied.has(btn)) clearTimeout(copied.get(btn).timer);
+  else copied.set(btn, { nodes: [...label.childNodes], icon: icon.getAttribute('href') });
+  const was = copied.get(btn);
+  label.replaceChildren('Copiado');
+  icon.setAttribute('href', '#i-check');
+  btn.classList.add('copied');
+  pop(btn.querySelector('svg'));
+  eye.blink();
+  was.timer = setTimeout(() => {
+    label.replaceChildren(...was.nodes);
+    icon.setAttribute('href', was.icon);
+    btn.classList.remove('copied');
+    copied.delete(btn);
+  }, 1800);
+}
+
+async function copyFrom(btn, text, field) {
+  if (await writeClipboard(text)) { showCopied(btn); return; }
+  field?.focus();
+  field?.select();
+  toast(field ? 'O navegador não deixou copiar. O link está selecionado: aperte Ctrl+C.' : 'O navegador não deixou copiar: ' + text, 'err', 6000);
 }
 
 function initials(name) {
   return (name || '?').trim().slice(0, 2).toUpperCase();
+}
+
+// Foto do Discord quando a pessoa entrou por ele; senão, as iniciais.
+function avatarOf({ name, image }, el = document.createElement('span')) {
+  el.className = 'avatar';
+  el.textContent = initials(name);
+  if (image?.startsWith('https://cdn.discordapp.com/')) {
+    const img = new Image();
+    img.alt = '';
+    img.referrerPolicy = 'no-referrer';
+    img.onload = () => el.replaceChildren(img);
+    img.src = image;
+  }
+  return el;
 }
 
 // Estado da sala no topo do painel. Antes de existir sala não há o que
@@ -243,17 +290,21 @@ function mediaError(err) {
   }
 }
 
-/* Pediu áudio e o navegador não entregou: explica por quê, por sistema.
-   Linux (e em geral o Mac) só mandam o som de uma ABA; o Firefox não manda
-   o som da tela em lugar nenhum. */
-function audioMissingHint() {
+/* Pediu som e a live saiu muda: explica por quê. O Firefox e o Safari não
+   mandam o som da tela em lugar nenhum; Linux (e em geral o Mac), só o de
+   uma ABA. */
+function audioMissingHint(sound, surface) {
   const ua = navigator.userAgent;
   if (/Firefox\//.test(ua)) return 'Live sem som: o Firefox não manda o áudio da tela. Use o Chrome ou o Edge pra transmitir com som.';
   if (/Safari\//.test(ua) && !/Chrome\/|Chromium\/|Edg\//.test(ua)) return 'Live sem som: o Safari não manda o áudio da tela. Use o Chrome ou o Edge pra transmitir com som.';
-  if (/Linux|Macintosh|Mac OS X/.test(ua) && !/Android/.test(ua)) {
-    return 'Live sem som: no Linux e no Mac o navegador só manda o áudio de uma ABA. Pare, comece de novo, escolha uma aba do Chrome e deixe "Compartilhar áudio da aba" ligado.';
+  if (sound === 'tab' && surface && surface !== 'browser') {
+    return 'Live sem som: janela e tela só mandam o som do PC inteiro, com a voz da call junto. Escolha uma aba, ou clique em "Sem som" no vídeo pra mandar tudo.';
   }
-  return 'Live sem som: na janela de compartilhar, ligue "Compartilhar áudio do sistema" (ou da aba) e comece de novo.';
+  if (sound === 'tab') return 'Live sem som: na janela de compartilhar, deixe "Compartilhar também o áudio da guia" ligado.';
+  if (/Linux|Macintosh|Mac OS X/.test(ua) && !/Android/.test(ua)) {
+    return 'Live sem som: no Linux e no Mac o navegador costuma mandar só o áudio de uma ABA. Reinicie a live e escolha uma aba.';
+  }
+  return 'Live sem som: na janela de compartilhar, ligue "Compartilhar também o áudio do sistema".';
 }
 
 /* ── Chat (compartilhado entre os dois modos) ──────────────── */
@@ -298,12 +349,12 @@ const chat = (function () {
 /* A sessão mora num cookie httpOnly que o servidor renova sozinho — o
    navegador "lembra" sem guardar token nenhum em localStorage. */
 const account = (function () {
-  const dlg = $('#auth');
+  const page = $('#auth');
   const loginForm = $('#login-form');
   const signupForm = $('#signup-form');
   const errEl = $('#auth-error');
   let me = null;
-  let discord = { enabled: false, linked: false, announce: false, bot: false };
+  let discord = { enabled: false, linked: false, announce: false, bot: false, autoFriends: false };
   let site = { discordLogin: false, supportUrl: null };
 
   const ERRORS = {
@@ -337,20 +388,44 @@ const account = (function () {
 
   function showErr(msg) { errEl.textContent = msg; errEl.hidden = !msg; }
 
-  function mode(m) {
-    document.querySelectorAll('[data-group="auth"] .seg').forEach((b) => b.classList.toggle('active', b.dataset.auth === m));
+  function mode(m, title = m === 'login' ? 'Entre no Blink' : 'Crie sua conta') {
+    $('#auth-title').textContent = title;
+    document.querySelectorAll('[data-group="auth"] .seg').forEach((b) => {
+      b.classList.toggle('active', b.dataset.auth === m);
+      b.setAttribute('aria-pressed', String(b.dataset.auth === m));
+    });
     loginForm.hidden = m !== 'login';
     signupForm.hidden = m !== 'signup';
     showErr('');
   }
   document.querySelectorAll('[data-group="auth"] .seg').forEach((b) => (b.onclick = () => mode(b.dataset.auth)));
 
-  function open(m = 'login', why = '') {
-    mode(m);
-    if (why) $('#auth-title').textContent = why;
-    else $('#auth-title').textContent = 'Entra no Blink';
-    if (!dlg.open) dlg.showModal();
+  /* Entrar e criar conta são uma tela no lugar do painel, nunca uma janela
+     por cima, e só abrem por clique. Entram no histórico: o "voltar" do
+     navegador (e o gesto do celular) fecha em vez de sair do site. */
+  let opener = null;
+  function open(m = 'login', why) {
+    mode(m, why);
+    if (!page.hidden) return;
+    opener = document.activeElement;
+    history.pushState({ auth: true }, '');
+    swapView(() => {
+      page.hidden = false;
+      document.body.classList.add('auth-open');
+      scrollTo(0, 0);
+      $('#auth-title').focus({ preventScroll: true });
+    });
   }
+  addEventListener('popstate', () => {
+    if (page.hidden) return;
+    swapView(() => {
+      page.hidden = true;
+      document.body.classList.remove('auth-open');
+      opener?.focus?.();
+    });
+  });
+  const close = () => history.back();
+  page.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
 
   async function submit(form, fn) {
     const btn = form.querySelector('button');
@@ -390,7 +465,8 @@ const account = (function () {
     }));
   };
 
-  $('#auth-guest').onclick = () => dlg.close();
+  $('#auth-back').onclick = close;
+  $('#auth-guest').onclick = () => { tabs.go('viewer'); close(); };
   $('#login-btn').onclick = () => open('login');
   $('#logout-btn').onclick = async () => {
     try { await post('/api/auth/sign-out'); } catch { /* sai mesmo assim */ }
@@ -419,20 +495,28 @@ const account = (function () {
     try {
       const r = await fetch('/version', { cache: 'no-store' });
       const v = await r.json();
-      el.textContent = `no ar · versão ${v.commit}`;
+      el.textContent = `Versão ${v.commit}`;
     } catch {
-      el.textContent = 'sem resposta do servidor';
+      el.textContent = 'O servidor não respondeu';
     }
     el.hidden = false;
   })();
 
-  // Entrar (ou criar conta) com o Discord.
+  // Entrar (ou criar conta) com o Discord. Quem chegou por um convite
+  // (?perfil=, ?sala=) volta pra ele.
+  function backTo(status) {
+    const here = new URLSearchParams(location.search);
+    const p = new URLSearchParams();
+    for (const k of ['perfil', 'sala']) if (here.has(k)) p.set(k, here.get(k));
+    p.set('discord', status);
+    return '/?' + p;
+  }
   async function signInDiscord() {
     const r = await post('/api/auth/sign-in/social', {
       provider: 'discord',
-      callbackURL: '/?discord=login',
-      newUserCallbackURL: '/?discord=novo',
-      errorCallbackURL: '/?discord=erro',
+      callbackURL: backTo('login'),
+      newUserCallbackURL: backTo('novo'),
+      errorCallbackURL: backTo('erro'),
     });
     if (r.url) location.href = r.url;
   }
@@ -457,8 +541,7 @@ const account = (function () {
     if (!menu.hidden && !$('#account').contains(e.target)) setMenu(false);
   });
   $('#menu-copy-link').onclick = () => {
-    setMenu(false);
-    copy(`${location.origin}/@${me.username}`, 'Seu link foi copiado!');
+    copyFrom($('#menu-copy-link'), `${location.origin}/@${me.username}`);
   };
 
   async function load() {
@@ -479,9 +562,10 @@ const account = (function () {
     $('#guest-note').hidden = !!me;
     // Logado, a capa sai e o painel sobe (styles.css: body.signed-in).
     document.body.classList.toggle('signed-in', !!me);
+    $('#now').hidden = !me;
     if (me) {
       $('#me-name').textContent = me.name;
-      $('#me-avatar').textContent = initials(me.name);
+      avatarOf(me, $('#me-avatar'));
       chip.setAttribute('aria-label', `Sua conta: ${me.name}`);
       $('#menu-name').textContent = me.name;
       $('#menu-user').textContent = '@' + me.username;
@@ -501,23 +585,24 @@ const account = (function () {
     $('#host-discord-opt').hidden = !canAnnounce();
   }
 
+  async function linkDiscord() {
+    const r = await post('/api/auth/link-social', {
+      provider: 'discord',
+      callbackURL: '/?discord=ok',
+      errorCallbackURL: '/?discord=erro',
+    });
+    if (r.url) location.href = r.url;
+  }
+
   $('#discord-btn').onclick = async () => {
     setMenu(false);
     try {
-      if (discord.linked) {
-        if (!confirm('Desconectar sua conta do Discord do Blink?')) return;
-        await post('/api/auth/unlink-account', { providerId: 'discord' });
-        discord.linked = false;
-        renderDiscord();
-        toast('Discord desconectado.', 'ok');
-        return;
-      }
-      const r = await post('/api/auth/link-social', {
-        provider: 'discord',
-        callbackURL: '/?discord=ok',
-        errorCallbackURL: '/?discord=erro',
-      });
-      if (r.url) location.href = r.url;
+      if (!discord.linked) { await linkDiscord(); return; }
+      if (!confirm('Desconectar sua conta do Discord do Blink?')) return;
+      await post('/api/auth/unlink-account', { providerId: 'discord' });
+      discord.linked = false;
+      renderDiscord();
+      toast('Discord desconectado.', 'ok');
     } catch (err) {
       toast(err.message, 'err', 5000);
     }
@@ -558,16 +643,13 @@ const account = (function () {
     return discord;
   }
 
-  return { get me() { return me; }, get discord() { return discord; }, get site() { return site; }, load, open, refreshDiscord, signInDiscord, canAnnounce };
+  return { get me() { return me; }, get discord() { return discord; }, get site() { return site; }, load, open, refreshDiscord, signInDiscord, linkDiscord, canAnnounce };
 })();
 
 await account.load();
 spotlight(document.querySelector('.console'));
-// Sem conta: pede login logo de cara — menos quando chegou por link de sala,
-// que dá pra assistir sem conta.
-// Conta é opcional: o login só abre quando a ação precisa dele (transmitir,
-// abrir um perfil) ou pelos botões do topo. Abrir sozinho na chegada
-// escondia a página e espantava quem só veio assistir.
+// Conta é opcional e nunca se abre sozinha: só por clique, quando a ação
+// precisa dela. Abrir na chegada espantava quem só veio assistir.
 if (account.me) loadIce(); // já deixa as credenciais TURN prontas
 
 /* ── Conexão social (presença de amigos) ───────────────────── */
@@ -631,7 +713,9 @@ const social = (function () {
 
 const host = (function () {
   const serverEl = $('#host-server');
-  const audioEl = $('#host-audio');
+  const camMicEl = $('#host-cam-mic');
+  const linkEl = $('#room-link');
+  const copyLinkBtn = $('#copy-link');
   const startBtn = $('#host-start');
   const stopBtn = $('#host-stop');
   const micBtn = $('#host-mic');
@@ -686,7 +770,12 @@ const host = (function () {
   $('#host-guest-discord').hidden = !account.site.discordLogin;
   $('#host-guest-discord').onclick = () => account.signInDiscord().catch((err) => toast(err.message, 'err', 5000));
   $('#host-guest-login').onclick = () => account.open('login', 'Entre pra transmitir');
-  audioEl.checked = prefs.read('audio', true);
+  // Som da tela: só da aba, do PC inteiro ou nenhum (capture-plan.js).
+  // Microfone é outra coisa: só existe no modo câmera, e desligado por padrão.
+  let sound = readSound(prefs.read('sound', null), prefs.read('audio', null));
+  let muted = false;
+  camMicEl.checked = prefs.read('cam-mic', false);
+  camMicEl.onchange = () => prefs.write('cam-mic', camMicEl.checked);
   const discordOptEl = $('#host-discord');
   discordOptEl.checked = prefs.read('discord', true);
   const wantsAnnounce = () => !$('#host-discord-opt').hidden && discordOptEl.checked;
@@ -701,11 +790,12 @@ const host = (function () {
       label: 'Prioriza nitidez: letra pequena continua legível.' },
     camera: { hint: 'motion', fps: 30, degrade: 'balanced', maxKbps: 2500 },
   };
-  // Upload total que dá pra gastar (P2P: cada espectador é uma cópia do
-  // vídeo saindo da sua internet). Dividido entre eles, com piso e teto.
-  const UPLOAD_BUDGET_KBPS = 12000;
-  const MIN_KBPS = 500;
   let quality = prefs.read('quality', 'motion');
+  const SOUND_HINT = {
+    tab: 'Vai o som da aba que você escolher, sem a voz da call. Jogo e janela saem mudos.',
+    system: 'Vai tudo que toca no PC, inclusive a voz de quem está na call com você.',
+    off: 'A live sai muda.',
+  };
   const q = (m = mode) => (m === 'camera' ? QUALITY.camera : QUALITY[quality] || QUALITY.motion);
 
   function updateModeUI() {
@@ -713,6 +803,10 @@ const host = (function () {
     const pick = (x, on) => { x.classList.toggle('active', on); x.setAttribute('aria-pressed', String(on)); };
     document.querySelectorAll('[data-group="mode"] .seg').forEach((x) => pick(x, x.dataset.mode === mode));
     document.querySelectorAll('[data-group="quality"] .seg').forEach((x) => pick(x, x.dataset.quality === quality));
+    document.querySelectorAll('[data-group="sound"] .seg').forEach((x) => pick(x, x.dataset.sound === sound));
+    $('#host-sound-field').hidden = mode === 'camera';
+    $('#host-cam-mic-opt').hidden = mode !== 'camera';
+    $('#host-sound-hint').textContent = SOUND_HINT[sound];
     $('#host-quality-field').hidden = mode === 'camera';
     $('#host-quality-hint').textContent = QUALITY[quality].label;
     switchBtn.title = (mode === 'screen' ? 'Trocar pra câmera' : 'Trocar pra tela') + ' (S)';
@@ -732,45 +826,57 @@ const host = (function () {
       updateModeUI();
     };
   });
+  function setSound(next) {
+    if (!SOUNDS.includes(next)) return;
+    sound = next;
+    prefs.write('sound', sound);
+    updateModeUI();
+  }
+  document.querySelectorAll('[data-group="sound"] .seg').forEach((b) => {
+    b.onclick = () => setSound(b.dataset.sound);
+  });
   updateModeUI();
 
-  // Pede a captura já no formato certo: 1080p no máximo (mais que isso só
-  // gasta upload), FPS da prioridade, e áudio de sistema sem filtro de voz
-  // (cancelamento de eco e supressão de ruído estragam música e jogo).
-  function capture(wantAudio, m = mode) {
+  // Pede a captura já no formato certo (capture-plan.js) e devolve só o que
+  // pode ir pro ar.
+  async function capture(m = mode) {
     const { fps } = q(m);
     if (m === 'camera') {
       return navigator.mediaDevices.getUserMedia({
         video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: fps } },
-        audio: wantAudio,
+        audio: camMicEl.checked,
       });
     }
-    return navigator.mediaDevices.getDisplayMedia({
-      video: { width: { max: 1920 }, height: { max: 1080 }, frameRate: { ideal: fps, max: fps } },
-      audio: wantAudio ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false } : false,
-      systemAudio: 'include',
-      surfaceSwitching: 'include',   // Chrome: trocar de aba sem parar a transmissão
-      selfBrowserSurface: 'exclude', // não oferecer a própria aba do Blink (efeito espelho)
-    });
+    const options = displayOptions({ sound, fps });
+    // O Chrome pularia pra aba escolhida; assim ele fica aqui, com o link à mão.
+    if ('CaptureController' in window) {
+      options.controller = new CaptureController();
+      options.controller.setFocusBehavior?.('no-focus-change');
+    }
+    const s = await navigator.mediaDevices.getDisplayMedia(options);
+    if (leaksCallAudio(sound, surfaceOf(s))) {
+      for (const t of s.getAudioTracks()) { t.stop(); s.removeTrack(t); }
+    }
+    return s;
   }
+  // 'browser' (aba), 'window' ou 'monitor'; undefined se o navegador não diz.
+  const surfaceOf = (s) => s?.getVideoTracks()[0]?.getSettings().displaySurface;
 
   // contentHint diz pro codificador o que preservar quando a rede aperta.
   function hintTrack(track, m = mode) {
     if (track && 'contentHint' in track) track.contentHint = q(m).hint;
   }
 
-  // Teto de bitrate por espectador + o que sacrificar primeiro. Sem isso o
-  // navegador usa ~2,5 Mbps fixos pra tela, pouco pra 1 amigo e demais pra 10.
+  // Quanto mandar pra cada um (send-plan.js) e o que sacrificar primeiro. Sem
+  // isso o navegador manda a tela inteira a 60 quadros pra todo mundo e engasga.
   async function tuneSender(pc) {
     const sender = pc.getSenders().find((s) => s.track?.kind === 'video');
     if (!sender) return;
-    const { degrade, fps, maxKbps } = q();
-    const perViewer = Math.max(MIN_KBPS, Math.min(maxKbps, Math.floor(UPLOAD_BUDGET_KBPS / Math.max(1, peers.size))));
     const params = sender.getParameters();
     if (!params.encodings?.length) return; // ainda não negociou; tenta no 'connected'
-    params.encodings[0].maxBitrate = perViewer * 1000;
-    params.encodings[0].maxFramerate = fps;
-    params.degradationPreference = degrade;
+    const { height } = sender.track.getSettings();
+    Object.assign(params.encodings[0], sendPlan({ viewers: peers.size, quality: q(), height }));
+    params.degradationPreference = q().degrade;
     await sender.setParameters(params).catch(() => {});
   }
   const retuneAll = () => { for (const pc of peers.values()) tuneSender(pc); };
@@ -807,10 +913,7 @@ const host = (function () {
       const name = names.get(id) || 'Anônimo';
       const li = document.createElement('li');
       li.dataset.id = id;
-      const av = document.createElement('span');
-      av.className = 'avatar';
-      av.textContent = initials(name);
-      li.append(av, document.createTextNode(name));
+      li.append(avatarOf({ name }), document.createTextNode(name));
       listEl.append(li);
     }
   }
@@ -910,14 +1013,17 @@ const host = (function () {
           roomCode = m.roomCode;
           links = m.links || { room: `/s/${roomCode}`, profile: null };
           $('#copy-profile').hidden = !links.profile;
-          scramble(codeEl, roomCode);
+          linkEl.value = roomUrl();
+          copyLinkBtn.disabled = false;
+          autoCopy();
+          codeEl.textContent = roomCode;
           $('#room-tag').textContent = 'Sala ' + roomCode;
           relay.start({ stream, roomCode, relayKey: m.relayKey });
           showSendDiscord();
           setNet('live', 'ao vivo');
           showLive();
           chat.attach(sock);
-          chat.push('', 'Sala aberta. Manda o código pra galera.', true);
+          chat.push('', 'Sala aberta. Manda o link pra galera.', true);
           if (announcing) chat.push('', 'Avisando no Discord…', true);
           break;
 
@@ -943,7 +1049,7 @@ const host = (function () {
           names.set(m.viewerId, m.name || 'Anônimo');
           await offerTo(m.viewerId);
           renderViewers();
-          toast(`${m.name || 'Alguém'} entrou.`, 'ok');
+          chat.push('', `${m.name || 'Alguém'} entrou.`, true);
           break;
 
         case 'viewer-resumed':
@@ -1019,39 +1125,64 @@ const host = (function () {
       toast('Este aparelho não deixa transmitir a tela pelo navegador. Use "Câmera" ou transmita de um computador.', 'err', 8000);
       return;
     }
-    loadIce();
-    const wantAudio = audioEl.checked;
+    // Carrega enquanto a pessoa escolhe a tela, pra sala abrir na hora.
+    const ready = Promise.all([loadIce(), account.refreshDiscord()]);
     startBtn.disabled = true;
+    let next;
     try {
-      stream = await capture(wantAudio);
+      next = await capture();
     } catch (err) {
       toast(mediaError(err), 'err', 5000);
-      startBtn.disabled = false;
       return;
+    } finally {
+      startBtn.disabled = false;
     }
-    startBtn.disabled = false;
-
-    prefs.write('audio', wantAudio);
+    stream = next;
     prefs.write('discord', discordOptEl.checked);
-    // Status do Discord de agora (vinculou em outra aba, bot acabou de ligar).
-    await Promise.all([loadIce(), account.refreshDiscord()]);
-
-    const noAudio = wantAudio && mode !== 'camera' && !stream.getAudioTracks().length;
-    $('#host-noaudio').hidden = !noAudio;
-    if (noAudio) toast(audioMissingHint(), 'err', 12000);
 
     hintTrack(stream.getVideoTracks()[0]);
     // Quando o usuário clica "parar de compartilhar" na barra do navegador.
     watchEnd(stream.getVideoTracks()[0]);
-
     video.srcObject = stream;
-    micBtn.hidden = !stream.getAudioTracks().length;
+    applyMute();
     setup.hidden = true;
     live.hidden = false;
     document.body.classList.add('in-room');
     renderViewers();
-    connect();
+    showSound();
+
+    // Servidor lento não segura a sala: STUN já serve e o resto chega depois.
+    await Promise.race([ready, new Promise((r) => setTimeout(r, 1000))]);
+    if (stream === next) connect(); // senão, encerrou nesse meio-tempo
   }
+
+  /* ── som ── */
+
+  // O botão vale pra tudo que sai daqui: navegador (P2P) e Discord (relay). O
+  // ícone diz o que está no ar: alto-falante é o som da tela, microfone é você.
+  function applyMute() {
+    for (const t of stream?.getAudioTracks() ?? []) t.enabled = !muted;
+    relay.setMuted(muted);
+    const cam = mode === 'camera';
+    const what = cam ? 'microfone' : 'som da live';
+    micBtn.hidden = !stream?.getAudioTracks().length;
+    micBtn.setAttribute('aria-pressed', String(muted));
+    micBtn.setAttribute('aria-label', `Mutar ${what}`);
+    micBtn.title = `${muted ? 'Ligar' : 'Mutar'} ${what} (M)`;
+    micBtn.querySelector('use').setAttribute('href', cam ? (muted ? '#i-micoff' : '#i-mic') : (muted ? '#i-vol-off' : '#i-vol'));
+  }
+
+  // Pediu som e a live saiu muda: avisa. O selo no vídeo é um botão que
+  // resolve (manda o som do PC, sabendo que a voz da call vai junto).
+  const noAudioBtn = $('#host-noaudio');
+  function showSound() {
+    const missing = mode === 'screen' && sound !== 'off' && !stream.getAudioTracks().length;
+    noAudioBtn.hidden = !missing;
+    if (!missing) return;
+    noAudioBtn.textContent = sound === 'tab' ? 'Sem som. Mandar o som do PC?' : 'Sem som. Escolher de novo?';
+    toast(audioMissingHint(sound, surfaceOf(stream)), 'err', 9000);
+  }
+  noAudioBtn.onclick = () => { setSound('system'); restartLive(); };
 
   function stop() {
     relay.stop();
@@ -1060,7 +1191,8 @@ const host = (function () {
     stream?.getTracks().forEach((t) => t.stop());
     stream = null;
     video.srcObject = null;
-    $('#host-noaudio').hidden = true;
+    noAudioBtn.hidden = true;
+    muted = false;
     clearInterval(heartbeat);
     clearTimeout(retryTimer);
     attempt = 0;
@@ -1072,6 +1204,8 @@ const host = (function () {
     links = { room: null, profile: null };
     $('#copy-profile').hidden = true;
     $('#send-discord').hidden = true;
+    linkEl.value = '';
+    copyLinkBtn.disabled = true;
     setup.hidden = false;
     live.hidden = true;
     document.body.classList.remove('in-room');
@@ -1080,8 +1214,6 @@ const host = (function () {
     $('#room-tag').textContent = '';
     setNet('idle');
     chat.detach();
-    micBtn.setAttribute('aria-pressed', 'false');
-    micBtn.querySelector('use').setAttribute('href', '#i-mic');
   }
 
   // "Parar de compartilhar" na barra do navegador encerra a live, mas só se
@@ -1092,88 +1224,74 @@ const host = (function () {
     });
   }
 
-  /* Reiniciar a live: escolhe a tela (ou câmera) de novo e reconecta cada
-     espectador do zero, com a sala, o código, o chat e o anúncio no Discord
-     intactos. Resolve captura travada, áudio que não veio ("esqueci de marcar
-     compartilhar áudio") e conexão que ficou ruim. */
-  async function restartLive() {
-    if (!stream || restartBtn.disabled) return;
-    const wantAudio = audioEl.checked;
-    restartBtn.disabled = true;
-    spin(restartBtn.querySelector('svg'));
-    let next;
-    try {
-      next = await capture(wantAudio, mode);
-    } catch (err) {
-      toast(mediaError(err), 'err', 5000);
-      restartBtn.disabled = false;
-      return;
-    }
+  // Põe uma captura nova no ar no lugar da atual. O som acompanha a fonte
+  // (sair da câmera leva o microfone embora) e o mudo continua valendo.
+  async function swapStream(next, { fresh = false } = {}) {
     const old = stream;
+    // Trilha de som apareceu ou sumiu: precisa renegociar. Senão dá pra trocar
+    // na conexão aberta, e quem assiste nem percebe o corte.
+    const sameShape = !old.getAudioTracks().length === !next.getAudioTracks().length;
     stream = next;
+    hintTrack(next.getVideoTracks()[0]);
+    watchEnd(next.getVideoTracks()[0]);
+    video.srcObject = next;
+    applyMute();
+    relay.setStream(next);
+    for (const [id, pc] of [...peers]) {
+      if (fresh || !sameShape) { await offerTo(id).catch(() => {}); continue; }
+      for (const sender of pc.getSenders()) {
+        const track = next.getTracks().find((t) => t.kind === sender.track?.kind);
+        if (track) await sender.replaceTrack(track).catch(() => {});
+      }
+    }
     old.getTracks().forEach((t) => t.stop());
-    hintTrack(stream.getVideoTracks()[0]);
-    watchEnd(stream.getVideoTracks()[0]);
-    video.srcObject = stream;
-
-    const noAudio = wantAudio && mode !== 'camera' && !stream.getAudioTracks().length;
-    $('#host-noaudio').hidden = !noAudio;
-    micBtn.hidden = !stream.getAudioTracks().length;
-    micBtn.setAttribute('aria-pressed', 'false');
-    micBtn.querySelector('use').setAttribute('href', '#i-mic');
-
-    relay.setStream(stream);
-    // Oferta nova pra cada um: a trilha de áudio pode ter aparecido ou
-    // sumido, e isso exige renegociar (replaceTrack não basta).
-    for (const id of [...peers.keys()]) await offerTo(id).catch(() => {});
+    retuneAll(); // câmera e tela têm tetos diferentes
     renderViewers();
-    restartBtn.disabled = false;
-    chat.push('', 'Live reiniciada.', true);
-    toast(noAudio ? audioMissingHint() : 'Live reiniciada!', noAudio ? 'err' : 'ok', noAudio ? 9000 : 3000);
   }
 
-  // Troca a fonte (tela ↔ câmera) sem derrubar a sala: substitui só a
-  // track de vídeo em cada conexão já aberta (replaceTrack), então não
-  // precisa renegociar nem os espectadores percebem um corte.
+  /* Reiniciar a live: escolhe a tela (ou câmera) de novo e reconecta cada
+     espectador do zero, com a sala, o código, o chat e o anúncio no Discord
+     intactos. Resolve captura travada, som que não veio e conexão que ficou
+     ruim. */
+  async function restartLive() {
+    if (!stream || restartBtn.disabled) return;
+    restartBtn.disabled = true;
+    spin(restartBtn.querySelector('svg'));
+    try {
+      const next = await capture();
+      if (!stream) { next.getTracks().forEach((t) => t.stop()); return; } // encerrou escolhendo
+      await swapStream(next, { fresh: true });
+      chat.push('', 'Live reiniciada.', true);
+      showSound();
+    } catch (err) {
+      toast(mediaError(err), 'err', 5000);
+    } finally {
+      restartBtn.disabled = false;
+    }
+  }
+
+  // Troca a fonte (tela ↔ câmera) sem derrubar a sala.
   async function switchSource() {
     if (!stream || switchBtn.disabled) return;
     const nextMode = mode === 'screen' ? 'camera' : 'screen';
-    if (nextMode === 'screen' && !navigator.mediaDevices.getDisplayMedia) {
+    if (nextMode === 'screen' && !canScreen) {
       toast('Este aparelho não deixa transmitir a tela pelo navegador.', 'err', 5000);
       return;
     }
-    let newStream;
     switchBtn.disabled = true;
     try {
-      newStream = await capture(false, nextMode);
+      const next = await capture(nextMode);
+      if (!stream) { next.getTracks().forEach((t) => t.stop()); return; }
+      mode = nextMode;
+      prefs.write('mode', mode);
+      updateModeUI();
+      await swapStream(next);
+      showSound();
     } catch (err) {
       toast(mediaError(err), 'err', 5000);
+    } finally {
       switchBtn.disabled = false;
-      return;
     }
-
-    const newTrack = newStream.getVideoTracks()[0];
-    const oldTrack = stream.getVideoTracks()[0];
-
-    for (const pc of peers.values()) {
-      const sender = pc.getSenders().find((s) => s.track?.kind === 'video');
-      await sender?.replaceTrack(newTrack);
-    }
-
-    oldTrack.stop();
-    stream.removeTrack(oldTrack);
-    stream.addTrack(newTrack);
-    video.srcObject = stream;
-    watchEnd(newTrack);
-    relay.setStream(stream);
-
-    hintTrack(newTrack, nextMode);
-    mode = nextMode;
-    prefs.write('mode', mode);
-    updateModeUI();
-    retuneAll(); // câmera e tela têm tetos de bitrate diferentes
-    switchBtn.disabled = false;
-    toast('Fonte trocada ao vivo!', 'ok');
   }
 
   // Amigo pediu pra entrar — só aceita/recusa se ainda estiver no ar. O
@@ -1196,26 +1314,33 @@ const host = (function () {
   fsBtn.onclick = () => fullscreen(video);
 
   micBtn.onclick = () => {
-    const track = stream?.getAudioTracks()[0];
-    if (!track) return;
-    track.enabled = !track.enabled;
-    micBtn.setAttribute('aria-pressed', String(!track.enabled));
-    micBtn.querySelector('use').setAttribute('href', track.enabled ? '#i-mic' : '#i-micoff');
-    toast(track.enabled ? 'Áudio ligado' : 'Áudio mudo');
+    if (!stream?.getAudioTracks().length) return;
+    muted = !muted;
+    applyMute();
+    nudge(micBtn.querySelector('svg'));
   };
 
-  $('#copy-code').onclick = () => copy(roomCode, 'Código copiado!');
-  $('#copy-link').onclick = async () => {
-    const url = location.origin + (links.room || `/s/${roomCode}`);
-    // Compartilhamento nativo no celular; área de transferência no resto.
-    if (navigator.share) {
-      try { await navigator.share({ title: 'Blink', text: 'Entra na minha sala', url }); return; }
-      catch { /* usuário cancelou — cai pro clipboard */ }
-    }
-    copy(`Bora assistir: ${url}`, 'Convite copiado!');
-  };
+  /* ── convite ── */
+
+  const roomUrl = () => location.origin + (links.room || `/s/${roomCode}`);
+  linkEl.onclick = () => linkEl.select();
+  copyLinkBtn.onclick = () => roomCode && copyFrom(copyLinkBtn, roomUrl(), linkEl);
+  $('#copy-code').onclick = () => copyFrom($('#copy-code'), roomCode);
   // Link fixo /@usuario: só amigos conseguem pedir pra entrar por ele.
-  $('#copy-profile').onclick = () => links.profile && copy(location.origin + links.profile, 'Link pros amigos copiado!');
+  $('#copy-profile').onclick = () => links.profile && copyFrom($('#copy-profile'), location.origin + links.profile);
+
+  // A sala abriu: já deixa o link copiado. Se o navegador não deixar (o foco
+  // foi pra outra janela), fica quieto: o botão está ali do lado.
+  function autoCopy() {
+    if (!document.hasFocus()) return;
+    navigator.clipboard?.writeText(roomUrl()).then(() => showCopied(copyLinkBtn), () => {});
+  }
+
+  // Menu de compartilhar do sistema: útil no celular. No computador ele abria
+  // uma janela do Windows antes de copiar, e era essa a demora do botão.
+  const shareBtn = $('#share-link');
+  shareBtn.hidden = !(navigator.share && matchMedia('(pointer: coarse)').matches);
+  shareBtn.onclick = () => roomCode && navigator.share({ title: 'Blink', text: 'Entra na minha sala', url: roomUrl() }).catch(() => {});
 
   // "Mandar no Discord" só aparece se o Discord está conectado e o bot pode
   // postar — perguntado na hora, não na carga da página.
@@ -1246,9 +1371,9 @@ const host = (function () {
 
   return {
     isLive: () => !!stream,
-    code: () => roomCode,
     fs: () => fullscreen(video),
     mic: () => micBtn.onclick(),
+    copyLink: () => copyLinkBtn.onclick(),
     switchSource: () => switchSource(),
     restart: () => restartLive(),
   };
@@ -1768,13 +1893,12 @@ const friends = (function () {
   const guest = !account.me;
   $('#friends-guest').hidden = !guest;
   $('#friends-app').hidden = guest;
-  if (guest) return { requestJoin() {}, refresh() {} };
+  if (guest) return { requestJoin() {}, refresh() {}, invite() {} };
 
   const me = account.me;
   const myLink = `${location.origin}/@${me.username}`;
   $('#my-link').value = myLink;
-  $('#my-username').textContent = '@' + me.username;
-  $('#my-link-copy').onclick = () => copy(myLink, 'Seu link foi copiado!');
+  $('#my-link-copy').onclick = () => copyFrom($('#my-link-copy'), myLink, $('#my-link'));
   $('#my-link').onclick = () => $('#my-link').select();
 
   let data = { friends: [], incoming: [], outgoing: [] };
@@ -1784,7 +1908,7 @@ const friends = (function () {
     not_found: 'Não achei ninguém com esse usuário.',
     self: 'Esse é você!',
     already_friends: 'Vocês já são amigos.',
-    already_requested: 'Pedido já enviado — falta a outra pessoa aceitar.',
+    already_requested: 'Pedido já enviado. Falta a outra pessoa aceitar.',
     username_required: 'Digita o usuário.',
   };
 
@@ -1816,9 +1940,6 @@ const friends = (function () {
   function row(user, extra = []) {
     const li = document.createElement('li');
     li.className = 'friend-row';
-    const av = document.createElement('span');
-    av.className = 'avatar';
-    av.textContent = initials(user.name);
     const name = document.createElement('span');
     name.className = 'friend-name';
     name.textContent = user.name;
@@ -1826,7 +1947,7 @@ const friends = (function () {
     sub.className = 'friend-sub';
     sub.textContent = '@' + user.username;
     name.append(sub);
-    li.append(av, name, ...extra);
+    li.append(avatarOf(user), name, ...extra);
     return li;
   }
 
@@ -1841,68 +1962,145 @@ const friends = (function () {
     return b;
   }
 
+  // Mexe só nas linhas que mudaram (a chave diz se é a mesma): refazer a
+  // lista a cada "fulano ficou online" tirava o foco de quem ia clicar.
+  // `rows`: [[chave, () => <li>]]. Sem AutoAnimate: ele devolve à lista a
+  // linha removida, pra animar a saída, e duas mudanças seguidas de status
+  // deixavam a antiga no lugar da nova.
+  function sync(ul, rows) {
+    const have = new Map([...ul.children].map((li) => [li.dataset.key, li]));
+    const want = new Set(rows.map(([key]) => key));
+    for (const [key, li] of have) if (!want.has(key)) li.remove();
+    rows.forEach(([key, make], i) => {
+      const li = have.get(key) ?? make();
+      li.dataset.key = key;
+      if (ul.children[i] !== li) ul.insertBefore(li, ul.children[i] ?? null);
+    });
+  }
+  const answer = (what, requestId) => api('POST', `/api/friends/${what}`, { requestId }).then(refresh);
+
+  function joinButton(f) {
+    return button('Pedir pra entrar', 'btn-live', (b) => {
+      requestJoin(f.id, f.name);
+      b.textContent = 'Pedido enviado…';
+      setTimeout(() => { b.disabled = false; b.textContent = 'Pedir pra entrar'; }, 20000);
+    });
+  }
+
+  // Remover pede confirmação no próprio botão, sem janela: o primeiro clique
+  // pergunta, o segundo (em até 4 s) remove.
+  function removeButton(f) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'iconbtn friend-rm';
+    const rest = () => {
+      b.classList.remove('sure');
+      b.innerHTML = '<svg class="ic"><use href="#i-close"/></svg>';
+      b.setAttribute('aria-label', `Remover ${f.name}`);
+    };
+    rest();
+    b.onclick = async () => {
+      if (!b.classList.contains('sure')) {
+        b.classList.add('sure');
+        b.textContent = 'Remover?';
+        b.setAttribute('aria-label', `Confirmar: remover ${f.name}`);
+        setTimeout(rest, 4000);
+        return;
+      }
+      try { await api('DELETE', `/api/friends/${encodeURIComponent(f.id)}`); refresh(); }
+      catch (err) { toast(err.message, 'err'); }
+    };
+    return b;
+  }
+
+  const LABEL = { live: 'Ao vivo', online: 'Online', offline: 'Offline' };
+
+  function friendRow(f, st) {
+    const li = row(f, [...(st === 'live' ? [joinButton(f)] : []), removeButton(f)]);
+    li.dataset.status = st;
+    const dot = document.createElement('span');
+    dot.className = 'friend-dot';
+    dot.dataset.status = st;
+    dot.title = LABEL[st];
+    li.querySelector('.avatar').after(dot);
+    return li;
+  }
+
   function render() {
     // Pedidos
-    reqList.innerHTML = '';
-    const nReq = data.incoming.length + data.outgoing.length;
-    reqBox.hidden = !nReq;
+    reqBox.hidden = !(data.incoming.length + data.outgoing.length);
     reqCount.textContent = String(data.incoming.length);
-    for (const r of data.incoming) {
-      reqList.append(row(r.user, [
-        button('Aceitar', 'btn-primary', async () => { await api('POST', '/api/friends/accept', { requestId: r.requestId }); toast(`Você e ${r.user.name} agora são amigos!`, 'ok'); refresh(); }),
-        button('Recusar', 'btn-quiet', async () => { await api('POST', '/api/friends/decline', { requestId: r.requestId }); refresh(); }),
-      ]));
-    }
-    for (const r of data.outgoing) {
-      reqList.append(row(r.user, [
-        button('Cancelar pedido', 'btn-quiet', async () => { await api('POST', '/api/friends/decline', { requestId: r.requestId }); refresh(); }),
-      ]));
-    }
+    sync(reqList, [
+      ...data.incoming.map((r) => ['in:' + r.requestId, () => row(r.user, [
+        button('Aceitar', 'btn-primary', () => answer('accept', r.requestId)),
+        button('Recusar', 'btn-quiet', () => answer('decline', r.requestId)),
+      ])]),
+      ...data.outgoing.map((r) => ['out:' + r.requestId, () => row(r.user, [
+        button('Cancelar pedido', 'btn-quiet', () => answer('decline', r.requestId)),
+      ])]),
+    ]);
 
     // Amigos — ao vivo primeiro, depois online, depois o resto
     const order = { live: 0, online: 1, offline: 2 };
-    const list = [...data.friends].sort((a, b) =>
-      (order[status.get(a.id)] ?? 2) - (order[status.get(b.id)] ?? 2) || a.name.localeCompare(b.name));
-
-    listEl.innerHTML = '';
+    const of = (f) => status.get(f.id) || 'offline';
+    const list = [...data.friends].sort((a, b) => order[of(a)] - order[of(b)] || a.name.localeCompare(b.name));
     countEl.textContent = String(list.length);
-    if (!list.length) {
-      const li = document.createElement('li');
-      li.className = 'empty';
-      li.textContent = 'Nenhum amigo ainda. Manda seu link!';
-      listEl.append(li);
-      return;
-    }
-    for (const f of list) {
-      const st = status.get(f.id) || 'offline';
-      const dot = document.createElement('span');
-      dot.className = 'friend-dot';
-      dot.dataset.status = st;
-      dot.title = st === 'live' ? 'Ao vivo agora' : st === 'online' ? 'Online' : 'Offline';
+    sync(listEl, list.length
+      ? list.map((f) => [`${f.id}:${of(f)}`, () => friendRow(f, of(f))])
+      : [['empty', () => {
+        const li = document.createElement('li');
+        li.className = 'empty';
+        li.textContent = 'Nenhum amigo ainda. Copie seu link aqui embaixo e mande pra alguém.';
+        return li;
+      }]]);
+    renderNow(list.filter((f) => of(f) === 'live'), list.filter((f) => of(f) === 'online').length, list.length);
+  }
 
-      const extra = [];
-      if (st === 'live') {
-        extra.push(button('Pedir pra entrar', 'btn-primary', (b) => {
-          requestJoin(f.id, f.name);
-          b.textContent = 'Pedido enviado…';
-          setTimeout(() => { b.disabled = false; b.textContent = 'Pedir pra entrar'; }, 20000);
-        }));
-      }
-      const rm = document.createElement('button');
-      rm.className = 'iconbtn friend-rm';
-      rm.setAttribute('aria-label', `Remover ${f.name}`);
-      rm.innerHTML = '<svg class="ic"><use href="#i-close"/></svg>';
-      rm.onclick = async () => {
-        if (!confirm(`Remover ${f.name} dos seus amigos?`)) return;
-        try { await api('DELETE', `/api/friends/${encodeURIComponent(f.id)}`); refresh(); }
-        catch (err) { toast(err.message, 'err'); }
-      };
-      extra.push(rm);
+  // Lado esquerdo da página: quem está no ar agora (o olho acompanha).
+  function renderNow(live, online, total) {
+    const [first] = live;
+    $('#now-title').textContent = !first ? 'Ninguém ao vivo agora'
+      : live.length === 1 ? `${first.name} está ao vivo` : `${live.length} amigos ao vivo`;
+    $('#now-sub').textContent = first ? 'Peça pra entrar e assista daqui mesmo.'
+      : online ? `${online} ${online === 1 ? 'amigo online' : 'amigos online'}. Abre uma sala e manda o link.`
+      : total ? 'Seus amigos ligados nos avisos ficam sabendo quando você entrar no ar.'
+      : 'Abre uma sala e manda o link pra quem quiser assistir.';
+    const btn = $('#now-join');
+    btn.hidden = !first;
+    btn.textContent = live.length > 1 ? 'Ver quem está ao vivo' : 'Pedir pra entrar';
+    btn.onclick = () => (live.length > 1 ? tabs.go('friends') : requestJoin(first.id, first.name));
+    eye.set(first ? 'live' : online ? 'open' : 'sleepy');
+  }
 
-      const li = row(f, extra);
-      li.prepend(dot);
-      listEl.append(li);
-    }
+  // Amigos pelo Discord: o servidor junta quem está no mesmo servidor do bot.
+  (function discordNote() {
+    const d = account.discord;
+    if (!d.enabled || !d.autoFriends) return;
+    $('#friends-discord').hidden = false;
+    $('#friends-discord-btn').hidden = d.linked;
+    $('#friends-discord-text').textContent = d.linked
+      ? 'Quem estiver no mesmo servidor do Discord e também conectar aparece aqui sozinho.'
+      : 'Conecte seu Discord: quem estiver no mesmo servidor aparece aqui como amigo, sem pedido.';
+    $('#friends-discord-btn').onclick = () => account.linkDiscord().catch((err) => toast(err.message, 'err', 5000));
+  })();
+
+  // Chegou pelo link /@fulano: um clique manda o pedido.
+  function invite(user) {
+    const card = $('#invite-card');
+    const text = document.createElement('p');
+    text.textContent = `${user.name} (@${user.username}) te chamou pro Blink.`;
+    card.replaceChildren(avatarOf(user), text, button('Adicionar', 'btn-primary', async () => {
+      await request(user.username);
+      card.hidden = true;
+    }));
+    card.hidden = false;
+    pop(card);
+  }
+
+  async function request(username) {
+    const r = await api('POST', '/api/friends/request', { username });
+    toast(r.result === 'accepted' ? `Você e ${r.user.name} agora são amigos!` : `Pedido enviado pra @${r.user.username}.`, 'ok');
+    refresh();
   }
 
   addInput.addEventListener('input', () => {
@@ -1912,14 +2110,12 @@ const friends = (function () {
   addForm.onsubmit = async (e) => {
     e.preventDefault();
     const username = addInput.value.trim().replace(/^@/, '');
-    if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) { toast('Usuário inválido.', 'err'); addInput.focus(); return; }
+    if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) { toast('Usuário inválido: 3 a 20 letras, números ou _.', 'err'); addInput.focus(); return; }
     const btn = $('#friend-add-btn');
     btn.disabled = true;
     try {
-      const r = await api('POST', '/api/friends/request', { username });
-      toast(r.result === 'accepted' ? `Você e ${r.user.name} agora são amigos!` : `Pedido enviado pra @${r.user.username}.`, 'ok');
+      await request(username);
       addInput.value = '';
-      refresh();
     } catch (err) {
       toast(err.message, 'err');
     }
@@ -1932,10 +2128,16 @@ const friends = (function () {
   });
   social.on('presence', ({ userId, status: st }) => { status.set(userId, st); render(); });
   social.on('friends-changed', refresh);
+  social.on('discord-friends', ({ added }) => {
+    toast(added === 1 ? 'Um amigo do seu servidor do Discord entrou na lista.' : `${added} amigos do seu servidor do Discord entraram na lista.`, 'ok', 5000);
+  });
   social.on('friend-request', ({ from }) => {
-    actionToast(`${from.name} (@${from.username}) quer ser seu amigo.`, [
+    // Já está olhando a lista: o pedido aparece nela, sem aviso por cima.
+    if (tabs.current() === 'friends' && !host.isLive() && !viewer.isLive()) return;
+    const dismiss = actionToast(`${from.name} (@${from.username}) quer ser seu amigo.`, [
       { label: 'Ver pedido', run: () => tabs.go('friends') },
     ], 8000);
+    $('#tab-friends').addEventListener('click', dismiss, { once: true });
   });
   social.on('friend-accepted', ({ by }) => toast(`${by.name} aceitou seu pedido!`, 'ok'));
   social.on('friend-went-live', ({ userId, name }) => {
@@ -1947,7 +2149,7 @@ const friends = (function () {
   });
 
   refresh();
-  return { requestJoin, refresh };
+  return { requestJoin, refresh, invite };
 })();
 
 /* ── Avisos push (app fechado) ─────────────────────────────── */
@@ -1976,7 +2178,7 @@ const friends = (function () {
   const reg = await navigator.serviceWorker.ready;
   let sub = await reg.pushManager.getSubscription();
   const paint = () => {
-    btn.textContent = sub ? 'Avisos ligados ✓' : 'Ativar avisos';
+    btn.textContent = sub ? 'Desligar avisos' : 'Ativar avisos';
     btn.classList.toggle('btn-primary', !sub);
     btn.classList.toggle('btn-quiet', !!sub);
   };
@@ -2020,7 +2222,12 @@ const friends = (function () {
 (async function profileLink() {
   const u = new URLSearchParams(location.search).get('perfil');
   if (!u) return;
-  if (!account.me) { account.open('login', `Entre pra ver @${u}`); return; }
+  if (!account.me) {
+    // Sem conta: diz quem chamou, na aba certa. O login só abre no clique.
+    tabs.go('friends');
+    $('#friends-guest-text').textContent = `@${u} te chamou pro Blink. Entre ou crie uma conta pra virarem amigos e assistir quando estiver ao vivo.`;
+    return;
+  }
   history.replaceState(null, '', location.pathname);
   if (u === account.me.username) { tabs.go('friends'); return; }
 
@@ -2033,10 +2240,9 @@ const friends = (function () {
     if (status === 'live') friends.requestJoin(user.id, user.name);
     else toast(`${user.name} não está ao vivo agora.`);
   } else if (friendship?.status === 'pending') {
-    toast(friendship.outgoing ? `Seu pedido pra @${u} ainda está pendente.` : `@${u} te mandou um pedido — aceita aí embaixo.`);
+    toast(friendship.outgoing ? `Seu pedido pra @${u} ainda está pendente.` : `@${u} te mandou um pedido: aceite aí embaixo.`);
   } else {
-    $('#friend-add-username').value = '@' + u;
-    toast(`Você e @${u} ainda não são amigos — manda um pedido!`);
+    friends.invite(user);
   }
 })();
 
@@ -2082,7 +2288,7 @@ addEventListener('keydown', (e) => {
       viewer.nudgeVolume(e.key === 'ArrowUp' ? 5 : -5);
       break;
     case 'c':
-      if (host.isLive()) copy(host.code(), 'Código copiado!');
+      if (host.isLive()) host.copyLink();
       break;
   }
 });

@@ -48,7 +48,7 @@ export function securityHeaders({ publicDir, publicUrl, trustedOrigins = [] }) {
         'default-src': ["'self'"],
         'script-src': ["'self'", ...scriptHashes],
         'style-src': ["'self'"],
-        'img-src': ["'self'", 'data:'],
+        'img-src': ["'self'", 'data:', 'https://cdn.discordapp.com'], // foto de quem entrou com o Discord
         'font-src': ["'self'"],
         'connect-src': ["'self'", ...socketOrigins([publicUrl, ...trustedOrigins])],
         'media-src': ["'self'", 'blob:'],

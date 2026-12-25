@@ -8,7 +8,7 @@
  * Suba o CACHE ao mudar a lista de arquivos do shell.
  */
 
-const CACHE = 'blink-v6';
+const CACHE = 'blink-v7';
 const SHELL = [
   './',
   './index.html',
@@ -19,6 +19,9 @@ const SHELL = [
   './relay-audio-worklet.js',
   './audio-mix.js',
   './motion.js',
+  './eye.js',
+  './capture-plan.js',
+  './send-plan.js',
   './volume.js',
   './volume-plan.js',
   './vendor/motion.js',

@@ -73,7 +73,8 @@ export async function startServer(extraEnv = {}) {
 }
 
 export async function launchBrowser(args = []) {
-  return chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required', ...args] });
+  // PW_CHANNEL=msedge (ou chrome) usa o navegador já instalado, sem baixar o Chromium.
+  return chromium.launch({ channel: process.env.PW_CHANNEL || undefined, args: ['--autoplay-policy=no-user-gesture-required', ...args] });
 }
 
 let userSeq = 0;
@@ -97,11 +98,39 @@ export async function signUp(page, username) {
 // sintética: canvas animado (alterna cores) e, opcionalmente, um tom de 440 Hz.
 // `forceNoCodec` simula um host sem nenhum codec de vídeo para o relay.
 // `noProcessor` simula Firefox/Safari: sem MediaStreamTrackProcessor na página.
-export async function hostRelay(page, { audio = true, forceNoCodec = false, audioChannels = 2, noProcessor = false } = {}) {
-  return page.evaluate(async ({ audio, forceNoCodec, audioChannels, noProcessor }) => {
+// `still`: tela parada, a fonte só manda os primeiros quadros (como o Chrome faz).
+// `brokenH264`: o encoder H.264 diz que é suportado e falha ao codificar ('mudo':
+// aceita os quadros e nunca devolve nada).
+// `stallMs`: a página congela logo depois do primeiro quadro (PC sem fôlego).
+export async function hostRelay(page, { audio = true, forceNoCodec = false, audioChannels = 2, noProcessor = false, still = false, brokenH264 = false, stallMs = 0 } = {}) {
+  return page.evaluate(async ({ audio, forceNoCodec, audioChannels, noProcessor, still, brokenH264, stallMs }) => {
     if (noProcessor) delete window.MediaStreamTrackProcessor;
     if (forceNoCodec) {
       VideoEncoder.isConfigSupported = async () => ({ supported: false });
+    }
+    if (brokenH264) {
+      const Native = window.VideoEncoder;
+      window.VideoEncoder = class extends Native {
+        constructor(init) { super(init); this.__init = init; }
+        configure(cfg) { this.__h264 = cfg.codec.startsWith('avc1'); super.configure(cfg); }
+        encode(frame, opts) {
+          if (!this.__h264) { super.encode(frame, opts); return; }
+          if (brokenH264 === 'mudo') return;
+          this.close();
+          this.__init.error(new DOMException('encoder de mentira', 'EncodingError'));
+        }
+      };
+      window.VideoEncoder.isConfigSupported = Native.isConfigSupported.bind(Native);
+    }
+    if (stallMs) {
+      const encode = VideoEncoder.prototype.encode;
+      let stalled = false;
+      VideoEncoder.prototype.encode = function (...args) {
+        encode.apply(this, args);
+        if (stalled) return;
+        stalled = true;
+        for (const end = performance.now() + stallMs; performance.now() < end;);
+      };
     }
     const ws = new WebSocket(location.origin.replace('http', 'ws'));
     window.__sig = ws;
@@ -127,6 +156,7 @@ export async function hostRelay(page, { audio = true, forceNoCodec = false, audi
       g.fillStyle = '#fff';
       g.font = 'bold 120px sans-serif';
       g.fillText(String(f), 80, 300);
+      if (still && f > 10) clearInterval(window.__draw);
     }, 50);
     const tracks = [...c.captureStream(20).getVideoTracks()];
     if (audio) {
@@ -160,7 +190,7 @@ export async function hostRelay(page, { audio = true, forceNoCodec = false, audi
     window.__pub = createRelayPublisher({ log: (...a) => console.log('[relay]', ...a) });
     window.__pub.start({ stream, roomCode: room.roomCode, relayKey: room.relayKey });
     return { roomCode: room.roomCode, relayKey: room.relayKey };
-  }, { audio, forceNoCodec, audioChannels, noProcessor });
+  }, { audio, forceNoCodec, audioChannels, noProcessor, still, brokenH264, stallMs });
 }
 
 export async function endHostRoom(page) {

@@ -54,6 +54,8 @@
   <symbol id="i-chat" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z"/></symbol>
   <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></symbol>
   <symbol id="i-swap" viewBox="0 0 24 24"><path d="M2 9l3-3 3 3M13 18H7a2 2 0 0 1-2-2V6M22 15l-3 3-3-3M11 6h6a2 2 0 0 1 2 2v10"/></symbol>
   <symbol id="i-key" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
   <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></symbol>
@@ -76,7 +78,7 @@
       <div id="account-menu" class="account-menu" hidden>
         <div class="account-id"><strong id="menu-name"></strong><span id="menu-user" class="mono"></span></div>
         <button id="discord-btn" class="menu-item" type="button" hidden><svg class="ic"><use href="#i-discord"/></svg><span id="discord-label">Conectar Discord</span></button>
-        <button id="menu-copy-link" class="menu-item" type="button"><svg class="ic"><use href="#i-copy"/></svg>Copiar meu link</button>
+        <button id="menu-copy-link" class="menu-item" type="button"><svg class="ic"><use href="#i-copy"/></svg><span aria-live="polite">Copiar meu link</span></button>
         <button id="logout-btn" class="menu-item" type="button"><svg class="ic"><use href="#i-logout"/></svg>Sair</button>
       </div>
     </div>
@@ -87,13 +89,52 @@
 
 <main id="top" class="page">
 
-  <!-- ── discurso ──────────────────────────────────────── -->
-  <section class="hero">
-    <h1 class="blink-title">
-      <span class="lid lid-top" aria-hidden="true"></span><span class="lid lid-bot" aria-hidden="true"></span>
-      Sua tela,<br class="br-wide"> ao vivo,<br class="br-wide"> pra geral.
-    </h1>
-    <p class="lede">Abre uma sala, manda o link e seus amigos assistem sua tela ou câmera. Pelo navegador ou dentro do Discord, sem instalar nada.</p>
+  <!-- ── lado esquerdo: o olho e o que ele está vendo ──── -->
+  <section class="side">
+    <!-- íris = a marca. As pálpebras (data-lids) são desenhadas pelo eye.js -->
+    <svg id="eye" class="eye" viewBox="0 0 480 240" data-mood="open" aria-hidden="true">
+      <defs>
+        <clipPath id="eye-open"><path data-lids d="M6 120C130 178 350 178 474 120C350 182 130 182 6 120Z"/></clipPath>
+        <mask id="eye-dagger" maskUnits="userSpaceOnUse" x="158" y="50" width="364" height="364">
+          <circle cx="340" cy="232" r="182" fill="#fff"/>
+          <circle cx="340" cy="232" r="166" fill="none" stroke="#000" stroke-width="6"/>
+          <g transform="rotate(-45 340 232) translate(340 232) scale(.85) translate(-340 -232)">
+            <path d="M340 70 358 110 356 265 324 265 322 110Z" fill="#000"/>
+            <path d="M340 102V252" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+            <path d="M280 265 400 265 412 275 400 285 280 285 268 275Z" fill="#000"/>
+            <circle cx="266" cy="275" r="10" fill="#000"/><circle cx="414" cy="275" r="10" fill="#000"/>
+            <path d="M340 268 347 275 340 282 333 275Z" fill="#fff"/>
+            <path d="M328 285 352 285 348 365 332 365Z" fill="#000"/>
+            <path d="M340 363 356 380 340 397 324 380Z" fill="#000"/>
+          </g>
+        </mask>
+      </defs>
+      <g clip-path="url(#eye-open)">
+        <path class="eye-white" d="M0 0H480V240H0Z"/>
+        <g data-iris>
+          <g transform="translate(240 116) scale(.56) translate(-340 -232)">
+            <circle class="eye-pupil" cx="340" cy="232" r="182"/>
+            <circle class="eye-iris" cx="340" cy="232" r="182" mask="url(#eye-dagger)"/>
+          </g>
+        </g>
+      </g>
+      <path class="eye-lid" data-lids d="M6 120C130 178 350 178 474 120C350 182 130 182 6 120Z"/>
+    </svg>
+
+    <div class="hero">
+      <h1 class="blink-title">
+        <span class="lid lid-top" aria-hidden="true"></span><span class="lid lid-bot" aria-hidden="true"></span>
+        Sua tela,<br class="br-wide"> ao vivo,<br class="br-wide"> pra geral.
+      </h1>
+      <p class="lede">Abre uma sala, manda o link e seus amigos assistem sua tela ou câmera. Pelo navegador ou dentro do Discord, sem instalar nada.</p>
+    </div>
+
+    <!-- logado: quem está no ar agora -->
+    <div id="now" class="now" hidden>
+      <h2 id="now-title" class="now-title">Ninguém ao vivo agora</h2>
+      <p id="now-sub" class="now-sub"></p>
+      <button id="now-join" class="btn btn-live btn-lg" type="button" hidden></button>
+    </div>
   </section>
 
   <!-- ── painel de ação ────────────────────────────────── -->
@@ -142,10 +183,20 @@
             <p class="field-hint" id="host-quality-hint">Prioriza fluidez: até 60 quadros por segundo.</p>
           </div>
 
-          <label class="check">
-            <input type="checkbox" id="host-audio" checked />
+          <div class="field" id="host-sound-field">
+            <label id="host-sound-label">Som da live</label>
+            <div class="segmented" data-group="sound" role="group" aria-labelledby="host-sound-label">
+              <button type="button" class="seg active" data-sound="tab">Só da aba</button>
+              <button type="button" class="seg" data-sound="system">PC inteiro</button>
+              <button type="button" class="seg" data-sound="off">Sem som</button>
+            </div>
+            <p class="field-hint" id="host-sound-hint"></p>
+          </div>
+
+          <label class="check" id="host-cam-mic-opt" hidden>
+            <input type="checkbox" id="host-cam-mic" />
             <span class="check-box"></span>
-            <span class="check-text">Mandar o áudio junto<em>Som da aba ou do microfone</em></span>
+            <span class="check-text">Mandar meu microfone<em>Desligado, a câmera vai sem som</em></span>
           </label>
 
           <label class="check" id="host-discord-opt" hidden>
@@ -168,14 +219,29 @@
         </div>
 
         <div id="host-live" hidden>
+          <!-- primeiro da tela: é o que a pessoa veio pegar -->
+          <div class="invite">
+            <div class="invite-head">
+              <label for="room-link">Link da sala</label>
+              <button id="copy-code" class="btn btn-ghost btn-sm" type="button" title="Copiar só o código"><svg class="ic"><use href="#i-copy"/></svg><span aria-live="polite">Código <b id="room-code" class="mono">------</b></span></button>
+              <button id="copy-profile" class="btn btn-ghost btn-sm" type="button" title="Só seus amigos entram por ele, e você aprova" hidden><svg class="ic"><use href="#i-users"/></svg><span aria-live="polite">Link só pra amigos</span></button>
+              <button id="send-discord" class="btn btn-ghost btn-sm" type="button" hidden><svg class="ic"><use href="#i-discord"/></svg>Mandar no Discord</button>
+            </div>
+            <div class="link-row">
+              <input id="room-link" class="link-field" readonly placeholder="Abrindo a sala…" />
+              <button id="copy-link" class="btn btn-solid" type="button" disabled><svg class="ic"><use href="#i-copy"/></svg><span aria-live="polite">Copiar link</span></button>
+              <button id="share-link" class="iconbtn" type="button" aria-label="Compartilhar o link" hidden><svg class="ic"><use href="#i-share"/></svg></button>
+            </div>
+          </div>
+
           <div class="stage-wrap stage-host">
             <video id="local-video" class="stage" autoplay playsinline muted></video>
             <span class="stage-badge"><span class="stage-note">Isto é o que eles veem</span></span>
-            <span id="host-noaudio" class="stage-flag" hidden>Sem som</span>
+            <button id="host-noaudio" class="stage-flag" type="button" hidden>Sem som</button>
           </div>
 
           <div class="ctrlbar">
-            <button id="host-mic" class="iconbtn" aria-label="Mudo" title="Mudo (M)"><svg class="ic"><use href="#i-mic"/></svg></button>
+            <button id="host-mic" class="iconbtn" type="button"><svg class="ic"><use href="#i-vol"/></svg></button>
             <button id="host-switch" class="iconbtn" aria-label="Trocar fonte" title="Trocar pra câmera (S)"><svg class="ic"><use href="#i-swap"/></svg></button>
             <button id="host-fs" class="iconbtn" aria-label="Tela cheia" title="Tela cheia (F)"><svg class="ic"><use href="#i-expand"/></svg></button>
             <button id="host-restart" class="btn btn-outline btn-sm" type="button" title="Escolher a tela de novo sem fechar a sala (R)"><svg class="ic"><use href="#i-reload"/></svg>Reiniciar live</button>
@@ -183,23 +249,12 @@
             <button id="host-stop" class="btn btn-danger"><svg class="ic"><use href="#i-stop"/></svg>Encerrar transmissão</button>
           </div>
 
-          <div class="codebox">
-            <div class="label-micro">Código da sala</div>
-            <div id="room-code" class="codebox-value mono">------</div>
-            <div class="codebox-actions">
-              <button id="copy-code" class="btn btn-outline btn-sm"><svg class="ic"><use href="#i-copy"/></svg>Copiar código</button>
-              <button id="copy-link" class="btn btn-outline btn-sm"><svg class="ic"><use href="#i-share"/></svg>Copiar convite</button>
-              <button id="copy-profile" class="btn btn-outline btn-sm" hidden><svg class="ic"><use href="#i-users"/></svg>Link pros amigos</button>
-              <button id="send-discord" class="btn btn-outline btn-sm" type="button" hidden><svg class="ic"><use href="#i-share"/></svg>Mandar no Discord</button>
-            </div>
-          </div>
-
           <div class="viewers">
             <div class="list-head"><span class="label-micro">Assistindo agora</span><span id="viewer-n" class="count mono">0</span></div>
-            <ul id="viewer-list" class="viewer-list"><li class="empty">Esperando alguém entrar…</li></ul>
+            <ul id="viewer-list" class="viewer-list"><li class="empty" data-id="">Esperando alguém entrar…</li></ul>
           </div>
 
-          <p class="shortcuts"><kbd>M</kbd> mudo <kbd>S</kbd> trocar fonte <kbd>R</kbd> reiniciar <kbd>F</kbd> tela cheia <kbd>C</kbd> copiar código</p>
+          <p class="shortcuts"><kbd>M</kbd> mudo <kbd>S</kbd> trocar fonte <kbd>R</kbd> reiniciar <kbd>F</kbd> tela cheia <kbd>C</kbd> copiar link</p>
         </div>
       </section>
 
@@ -264,43 +319,45 @@
       <section id="pane-friends" class="pane" role="tabpanel" aria-labelledby="tab-friends" tabindex="0">
 
         <div id="friends-guest" class="guest-box" hidden>
-          <p>Crie uma conta pra adicionar amigos, ver quem está ao vivo e receber aviso quando alguém começar a transmitir.</p>
-          <button class="btn btn-solid btn-block" data-open-auth>Entrar ou criar conta</button>
+          <p id="friends-guest-text">Crie uma conta pra adicionar amigos, ver quem está ao vivo e receber aviso quando alguém começar a transmitir.</p>
+          <button class="btn btn-solid btn-block" type="button" data-open-auth>Entrar ou criar conta</button>
         </div>
 
-        <div id="friends-app" class="stack">
-          <div class="myid-box">
-            <div class="label-micro myid-label"><svg class="ic"><use href="#i-key"/></svg>Seu link</div>
-            <div class="myid-row">
-              <input id="my-link" class="mono myid-link" readonly />
-              <button id="my-link-copy" class="btn btn-outline"><svg class="ic"><use href="#i-copy"/></svg>Copiar</button>
-            </div>
-            <p class="field-hint">Seus amigos te acham pelo <b id="my-username" class="mono"></b>. Quando você estiver ao vivo, esse link pede pra entrar na sua sala — você decide quem entra.</p>
-          </div>
+        <div id="friends-app">
+          <!-- veio pelo link /@fulano e ainda não é amigo: um clique resolve -->
+          <div id="invite-card" class="invite-card" hidden></div>
 
-          <div class="push-row">
+          <section id="requests" class="block" hidden>
+            <h3 class="block-head">Pedidos <span id="request-n" class="count">0</span></h3>
+            <ul id="request-list" class="friend-list"></ul>
+          </section>
+
+          <section class="block">
+            <h3 class="block-head">Seus amigos <span id="friend-n" class="count">0</span></h3>
+            <ul id="friend-list" class="friend-list"></ul>
+            <div id="friends-discord" class="note-row" hidden>
+              <svg class="ic"><use href="#i-discord"/></svg>
+              <span id="friends-discord-text"></span>
+              <button id="friends-discord-btn" class="btn btn-outline btn-sm" type="button">Conectar</button>
+            </div>
+          </section>
+
+          <section class="block">
+            <h3 class="block-head">Chamar alguém</h3>
+            <div class="link-row">
+              <input id="my-link" class="link-field" readonly aria-label="Seu link" />
+              <button id="my-link-copy" class="btn btn-outline" type="button"><svg class="ic"><use href="#i-copy"/></svg><span aria-live="polite">Copiar</span></button>
+            </div>
+            <p class="field-hint">Quem abrir te adiciona com um clique. Se você estiver ao vivo, seus amigos pedem pra entrar por ele e você aprova.</p>
+            <form id="friend-add" class="link-row">
+              <input id="friend-add-username" placeholder="@usuario" aria-label="Adicionar por usuário" maxlength="21" spellcheck="false" autocapitalize="none" autocomplete="off" />
+              <button id="friend-add-btn" class="btn btn-outline">Adicionar</button>
+            </form>
+          </section>
+
+          <div class="note-row push-row">
             <span>Avisar quando um amigo entrar ao vivo, mesmo com o Blink fechado</span>
             <button id="push-btn" class="btn btn-outline btn-sm">Ativar avisos</button>
-          </div>
-
-          <form id="friend-add" class="add-friend">
-            <div class="field">
-              <label for="friend-add-username">Adicionar por usuário</label>
-              <input id="friend-add-username" class="mono" placeholder="@usuario" maxlength="21" spellcheck="false" autocapitalize="none" autocomplete="off" />
-            </div>
-            <button id="friend-add-btn" class="btn btn-solid btn-block">
-              <svg class="ic"><use href="#i-users"/></svg>Mandar pedido de amizade
-            </button>
-          </form>
-
-          <div id="requests" class="friends" hidden>
-            <div class="list-head"><span class="label-micro">Pedidos</span><span id="request-n" class="count mono">0</span></div>
-            <ul id="request-list" class="friend-list"></ul>
-          </div>
-
-          <div class="friends">
-            <div class="list-head"><span class="label-micro">Seus amigos</span><span id="friend-n" class="count mono">0</span></div>
-            <ul id="friend-list" class="friend-list"><li class="empty">Nenhum amigo ainda. Manda seu link!</li></ul>
           </div>
         </div>
       </section>
@@ -324,30 +381,10 @@
     </p>
   </section>
 
-</main>
-
-<footer class="foot">
-  <span>Blink · live de tela pros amigos</span>
-  <span id="foot-status" class="foot-status mono" hidden></span>
-  <button type="button" id="support-btn" class="support-link linkbtn"><svg class="ic"><use href="#i-heart"/></svg>Apoiar o Blink</button>
-</footer>
-
-<dialog id="support" class="support" aria-labelledby="support-title">
-  <div class="support-inner">
-    <h2 id="support-title">Apoie o Blink</h2>
-    <p class="support-sub">Escaneie o QR code no app do seu banco (PIX).</p>
-    <img class="support-qr" src="apoio-qr.png" alt="QR code PIX para apoiar o Blink" width="240" height="240" />
-    <a id="support-link" class="btn btn-ghost btn-sm" href="#" target="_blank" rel="noopener" hidden>Abrir página de apoio</a>
-    <button type="button" class="btn btn-ghost btn-sm" id="support-close">Fechar</button>
-  </div>
-</dialog>
-
-<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
-
-<dialog id="auth" class="auth" aria-labelledby="auth-title">
-  <div class="auth-inner">
-    <img class="auth-mark" src="mark-detail.svg" alt="" width="56" height="56" />
-    <h2 id="auth-title">Entra no Blink</h2>
+  <!-- ── conta: ocupa o lugar do painel, e só quando alguém clica ── -->
+  <section id="auth" class="auth" aria-labelledby="auth-title" hidden>
+    <button type="button" id="auth-back" class="btn btn-ghost btn-sm auth-back"><svg class="ic"><use href="#i-back"/></svg>Voltar</button>
+    <h2 id="auth-title" tabindex="-1">Entre no Blink</h2>
     <p class="auth-sub">Sua conta fica lembrada neste navegador.</p>
 
     <div class="segmented auth-tabs" data-group="auth">
@@ -356,7 +393,7 @@
     </div>
 
     <div id="auth-discord-wrap" class="auth-discord" hidden>
-      <button type="button" id="auth-discord" class="btn btn-discord btn-block btn-lg">Entrar com Discord</button>
+      <button type="button" id="auth-discord" class="btn btn-discord btn-block btn-lg"><svg class="ic"><use href="#i-discord"/></svg>Continuar com Discord</button>
       <span class="auth-or label-micro">ou com e-mail</span>
     </div>
 
@@ -395,12 +432,28 @@
     </form>
 
     <p id="auth-error" class="auth-error" role="alert" hidden></p>
-    <div class="auth-skip">
-      <span class="label-micro">Ou pule isso</span>
-      <button type="button" id="auth-guest" class="linkbtn">Só assistir com um código, sem conta →</button>
-    </div>
+    <button type="button" id="auth-guest" class="linkbtn auth-skip">Só quero assistir com um código, sem conta</button>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <span>Blink · live de tela pros amigos</span>
+  <span id="foot-status" class="foot-status mono" hidden></span>
+  <button type="button" id="support-btn" class="support-link linkbtn"><svg class="ic"><use href="#i-heart"/></svg>Apoiar o Blink</button>
+</footer>
+
+<dialog id="support" class="support" aria-labelledby="support-title">
+  <div class="support-inner">
+    <h2 id="support-title">Apoie o Blink</h2>
+    <p class="support-sub">Escaneie o QR code no app do seu banco (PIX).</p>
+    <img class="support-qr" src="apoio-qr.png" alt="QR code PIX para apoiar o Blink" width="240" height="240" />
+    <a id="support-link" class="btn btn-ghost btn-sm" href="#" target="_blank" rel="noopener" hidden>Abrir página de apoio</a>
+    <button type="button" class="btn btn-ghost btn-sm" id="support-close">Fechar</button>
   </div>
 </dialog>
+
+<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
 
 <script src="app.js" type="module"></script>
 </body>

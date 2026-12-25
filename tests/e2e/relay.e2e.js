@@ -66,7 +66,8 @@ describe('relay da Activity', { skip: skipReason }, () => {
       await viewer.page.waitForTimeout(2000);
       const b = await stats(viewer.page);
 
-      assert.equal(b.decoders, 1, `decoders de vídeo criados: ${b.decoders} (esperado 1)`);
+      const relayStats = await host.page.evaluate(() => window.__pub?.stats);
+      assert.equal(b.decoders, 1, `decoders de vídeo criados: ${b.decoders} (esperado 1) — viewer: ${JSON.stringify(b)} | host: ${JSON.stringify(relayStats)} | avisos do host: ${host.logs.join(' ; ') || 'nenhum'}`);
       assert.ok(b.videoFrames > a.videoFrames + 10, `quadros parados: ${a.videoFrames} → ${b.videoFrames}`);
       if (!(b.audioChunks > a.audioChunks)) {
         const hostDiag = await host.page.evaluate(() => ({ ...window.__hostDiag, ...window.__pub?.stats }));
@@ -228,6 +229,66 @@ describe('relay da Activity', { skip: skipReason }, () => {
       assert.ok(s.audioChunks > 20, `áudio codificado pelo AudioWorklet: ${s.audioChunks}`);
       assert.equal(s.audioEncoderErrors, 0);
     } finally {
+      await viewer.ctx.close();
+      await host.ctx.close();
+    }
+  });
+
+  // A captura de tela só entrega quadro quando algo muda. Com a tela parada,
+  // quem entrava pelo Discord pedia um keyframe que nunca vinha.
+  test('tela parada: quem entra depois vê a imagem mesmo sem nada mudar', async () => {
+    const host = await newHost({ audio: false, still: true });
+    await host.page.waitForTimeout(1500); // a fonte já parou de mandar quadros
+    const viewer = await newViewer(host.room.roomCode);
+    try {
+      await viewer.page.waitForFunction(() => window.__miniBlink?.videoFrames > 0, null, { timeout: 8000 });
+      const late = await newViewer(host.room.roomCode);
+      await late.page.waitForFunction(() => window.__miniBlink?.videoFrames > 0, null, { timeout: 8000 });
+      await late.ctx.close();
+    } finally {
+      await endHostRoom(host.page);
+      await viewer.ctx.close();
+      await host.ctx.close();
+    }
+  });
+
+  // Placa de vídeo que aceita H.264 no isConfigSupported() e falha na hora.
+  test('encoder H.264 falha: o host troca de codec sozinho e a imagem chega', async () => {
+    const host = await newHost({ audio: false, brokenH264: true });
+    const viewer = await newViewer(host.room.roomCode);
+    try {
+      await viewer.page.waitForFunction(() => window.__miniBlink?.videoFrames > 10, null, { timeout: 12000 });
+      assert.match((await stats(viewer.page)).codec, /^vp/);
+    } finally {
+      await endHostRoom(host.page);
+      await viewer.ctx.close();
+      await host.ctx.close();
+    }
+  });
+
+  test('encoder H.264 mudo: o host percebe e troca de codec', async () => {
+    const host = await newHost({ audio: false, brokenH264: 'mudo' });
+    const viewer = await newViewer(host.room.roomCode);
+    try {
+      await viewer.page.waitForFunction(() => window.__miniBlink?.videoFrames > 10, null, { timeout: 20000 });
+      assert.match((await stats(viewer.page)).codec, /^vp/);
+    } finally {
+      await endHostRoom(host.page);
+      await viewer.ctx.close();
+      await host.ctx.close();
+    }
+  });
+
+  test('página travada por uns segundos não troca o codec à toa', async () => {
+    const host = await newHost({ stallMs: 4000 });
+    const viewer = await newViewer(host.room.roomCode);
+    try {
+      await viewer.page.waitForFunction(() => window.__miniBlink?.videoFrames > 20, null, { timeout: 25000 });
+      const s = await stats(viewer.page);
+      assert.deepEqual(host.logs.filter((l) => l.includes('trocando de codec')), [], 'trocou de codec sem o encoder ter falhado');
+      assert.equal(s.decoders, 1);
+    } finally {
+      await endHostRoom(host.page);
       await viewer.ctx.close();
       await host.ctx.close();
     }

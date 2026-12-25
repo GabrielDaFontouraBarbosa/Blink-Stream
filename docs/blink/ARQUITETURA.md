@@ -115,7 +115,7 @@ schema certo sem passo manual.
 | Tabela | Papel |
 |---|---|
 | `user`, `session`, `account`, `verification` | Better Auth. `account` guarda credencial e vínculo com o Discord (`provider_id = 'discord'`, `account_id` = ID do usuário no Discord). |
-| `friendships` | Pedido/aceite; a amizade é simétrica na leitura. |
+| `friendships` | Pedido/aceite; a amizade é simétrica na leitura. Desfeita ou recusada vira `removed`, para o vínculo automático do Discord não refazer. |
 | `live_streams` | Histórico de lives; no boot, `closeDanglingStreams()` fecha as que ficaram abertas por queda do processo. |
 | `push_subscriptions` | Endpoints Web Push por usuário. |
 
@@ -185,7 +185,7 @@ os amigos, e dispara Web Push quando alguém entra ao vivo.
 - **Troca de fonte** (tela ↔ câmera) usa `replaceTrack`. O caso compatível preserva o peer; mudança fora do envelope negociado pode exigir renegociação. [MDN](https://developer.mozilla.org/en-US/docs/Web/API/RTCRtpSender/replaceTrack)
 - **Captura**: `getDisplayMedia` com no máximo 1080p, áudio sem
   cancelamento de eco nem supressão de ruído (estragam música/jogo),
-  `systemAudio: 'include'` e `selfBrowserSurface: 'exclude'`.
+  som conforme a escolha (`public/capture-plan.js`: só da aba, PC inteiro ou nenhum) e `selfBrowserSurface: 'exclude'`.
 
 ### 4.7 Relay para o Discord (`server/src/relay.js` + `public/relay-host.js`)
 
@@ -220,6 +220,9 @@ sequenceDiagram
   primeira tentativa, seguido por VP8 e VP9. Consultar capacidades reais do
   encoder e decoder por configuração, inclusive em aparelho móvel. [WebCodecs](https://www.w3.org/TR/webcodecs/) Áudio em Opus 96 kbps.
 - **Saída**: até 1280×720, 30 fps, 2 Mbps; keyframe a cada 2 s ou sob pedido.
+- **Tela parada**: a captura não entrega quadro novo, então o host repete o
+  último (2 por segundo, relógio num Worker) para quem acabou de entrar.
+- **Encoder com erro ou mudo por 3 s**: troca pelo próximo codec da lista.
 - **Formato do pacote**: `[tipo:1][flags:1][timestamp µs float64 BE:8][dados]`.
 - **Backpressure por viewer**: acima de 1,5 MB em buffer, descarta vídeo até
   o próximo keyframe e pede um; acima de 8 MB, derruba a conexão. O áudio

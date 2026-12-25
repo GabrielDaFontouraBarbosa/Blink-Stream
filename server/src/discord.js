@@ -21,6 +21,19 @@ export async function discordIdOf(userId) {
   return row?.accountId ?? null;
 }
 
+// Mesmo servidor do Discord = amigos no Blink. DISCORD_AUTO_FRIENDS=0 desliga.
+export function autoFriendsEnabled() {
+  return !!process.env.DISCORD_TOKEN && process.env.DISCORD_AUTO_FRIENDS !== '0';
+}
+
+// Todas as contas do Blink com Discord vinculado (discord-friends.js).
+export async function linkedAccounts() {
+  return db
+    .select({ userId: schema.account.userId, discordId: schema.account.accountId })
+    .from(schema.account)
+    .where(eq(schema.account.providerId, 'discord'));
+}
+
 export function miniBlinkEnabled() {
   return !!config.miniBlinkSecret;
 }

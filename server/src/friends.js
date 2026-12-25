@@ -1,6 +1,6 @@
 // Amizades no banco. Uma linha por par; `accepted` vale pros dois lados.
 
-import { and, eq, or, inArray } from 'drizzle-orm';
+import { and, eq, ne, or, inArray } from 'drizzle-orm';
 import { db, schema } from './db/index.js';
 
 const { friendships: F, user: U } = schema;
@@ -28,7 +28,8 @@ export async function findUserByUsername(username) {
 }
 
 export async function getFriendship(a, b) {
-  const [row] = await db.select().from(F).where(pairWhere(a, b)).limit(1);
+  // Amizade desfeita conta como nenhuma pra quem consulta.
+  const [row] = await db.select().from(F).where(and(pairWhere(a, b), ne(F.status, 'removed'))).limit(1);
   return row ?? null;
 }
 
@@ -82,8 +83,29 @@ export async function requestFriend(userId, username) {
     return { ok: false, status: 409, code: 'already_requested' };
   }
 
+  // Já foram amigos: reaproveita a linha (o par é único) como pedido novo.
+  const [again] = await db.update(F)
+    .set({ requesterId: userId, addresseeId: target.id, status: 'pending', createdAt: new Date(), respondedAt: null })
+    .where(and(pairWhere(userId, target.id), eq(F.status, 'removed'))).returning();
+  if (again) return { ok: true, status: 201, code: 'requested', friendship: again, target };
+
   const [f] = await db.insert(F).values({ requesterId: userId, addresseeId: target.id }).returning();
   return { ok: true, status: 201, code: 'requested', friendship: f, target };
+}
+
+// Amizade direta, sem pedido (os dois no mesmo servidor do Discord). Aceita um
+// pedido pendente; não mexe em quem desfez a amizade ou bloqueou. Devolve true
+// se virou amigo agora.
+export async function befriend(userId, otherId) {
+  if (userId === otherId) return false;
+  const now = new Date();
+  const [created] = await db.insert(F)
+    .values({ requesterId: userId, addresseeId: otherId, status: 'accepted', respondedAt: now })
+    .onConflictDoNothing().returning({ id: F.id });
+  if (created) return true;
+  const [accepted] = await db.update(F).set({ status: 'accepted', respondedAt: now })
+    .where(and(pairWhere(userId, otherId), eq(F.status, 'pending'))).returning({ id: F.id });
+  return !!accepted;
 }
 
 export async function acceptRequest(userId, requestId) {
@@ -93,16 +115,21 @@ export async function acceptRequest(userId, requestId) {
   return f ?? null;
 }
 
-// Recusar (quem recebeu) ou cancelar (quem enviou) um pedido pendente.
+// Recusar (quem recebeu) ou cancelar (quem enviou) um pedido pendente. Recusa
+// fica gravada: senão o vínculo pelo Discord aceitaria por conta própria.
 export async function dropRequest(userId, requestId) {
+  const [refused] = await db.update(F).set({ status: 'removed', respondedAt: new Date() })
+    .where(and(eq(F.id, requestId), eq(F.status, 'pending'), eq(F.addresseeId, userId)))
+    .returning();
+  if (refused) return refused;
   const [f] = await db.delete(F)
-    .where(and(eq(F.id, requestId), eq(F.status, 'pending'), or(eq(F.addresseeId, userId), eq(F.requesterId, userId))))
+    .where(and(eq(F.id, requestId), eq(F.status, 'pending'), eq(F.requesterId, userId)))
     .returning();
   return f ?? null;
 }
 
 export async function removeFriend(userId, otherId) {
-  const [f] = await db.delete(F)
+  const [f] = await db.update(F).set({ status: 'removed', respondedAt: new Date() })
     .where(and(pairWhere(userId, otherId), eq(F.status, 'accepted')))
     .returning();
   return f ?? null;
