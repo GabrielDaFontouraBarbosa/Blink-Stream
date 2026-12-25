@@ -18,13 +18,22 @@ const out = path.join(here, '..', '..', 'public', 'vendor');
 const pkg = JSON.parse(fs.readFileSync(path.join(here, 'package.json'), 'utf8'));
 const check = process.argv.includes('--check');
 
-// Só o que o app usa: tree-shaking deixa cada arquivo com poucos KB.
+const THREE = [
+  'AdditiveBlending', 'BackSide', 'BufferAttribute', 'BufferGeometry', 'Color', 'CylinderGeometry', 'DirectionalLight',
+  'DoubleSide', 'ExtrudeGeometry', 'Float32BufferAttribute', 'Group', 'InstancedMesh', 'LatheGeometry', 'Mesh', 'MeshBasicMaterial',
+  'MeshStandardMaterial', 'NeutralToneMapping', 'Object3D', 'OctahedronGeometry', 'Path', 'PerspectiveCamera',
+  'PlaneGeometry', 'PMREMGenerator', 'Points', 'Scene', 'ShaderMaterial', 'Shape', 'SphereGeometry', 'Vector2',
+  'Vector3', 'WebGLRenderer',
+];
+
+// Só o que o app usa: o resto da biblioteca não entra no arquivo.
 const BUNDLES = {
-  // Motion (motion.dev): mola pela Web Animations API (animate) e mola num
-  // número qualquer (springValue), que é o que move o olho.
-  'motion.js': { lib: 'motion', code: "export { animate } from 'motion/mini'; export { spring, springValue } from 'motion';" },
+  // Motion (motion.dev): mola pela Web Animations API.
+  'motion.js': { lib: 'motion', code: "export { animate } from 'motion/mini'; export { spring } from 'motion';" },
   // AutoAnimate (formkit): lista que anima sozinha quando entra/sai item.
   'auto-animate.js': { lib: '@formkit/auto-animate', code: "export { default as autoAnimate } from '@formkit/auto-animate';" },
+  // three.js: a logo 3D da capa (hero-scene.js). Baixado só depois da página abrir.
+  'three.js': { lib: 'three', code: `export { ${THREE.join(', ')} } from 'three';` },
 };
 
 let stale = false;

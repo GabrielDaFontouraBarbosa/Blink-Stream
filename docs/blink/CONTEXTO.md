@@ -145,8 +145,8 @@ Não testado: Discord real, Firefox/Safari reais, iPhone.
 Totais: unitários 51 + 12 e E2E 33/33, aqui (Chromium do Playwright 1.63,
 Node 22).
 
-**Transmissão, amigos e visual** (branch `blink-transmissao-amigos`,
-PR aberto, ainda sem deploy; pedido do Gabriel em 25/12/2026):
+**Transmissão, amigos e visual** (PR #9, mergeado e no ar em
+25/12/2026, commit `1e41df5`; pedido do Gabriel):
 - **Discord sem imagem.** A captura de tela só entrega quadro quando algo
   muda. Com a tela parada, o keyframe pedido por quem entrava nunca saía. O
   `relay-host.js` agora repete o último quadro (2 por segundo) e atende o
@@ -172,11 +172,10 @@ PR aberto, ainda sem deploy; pedido do Gabriel em 25/12/2026):
   no mesmo servidor do bot vira amigo sem pedido
   (`server/src/discord-friends.js`). Desfazer ou recusar grava `removed`
   (migration `0001_amizade_desfeita`) e o vínculo automático não refaz;
-- **visual.** O olho (`public/eye.js`, com a mola do Motion) mostra o estado:
-  sonolento sem ninguém ao vivo, rosa com amigo ao vivo, fechado na senha. Na
-  sala não roda nenhuma animação de fundo. A lista de amigos não usa mais o
-  AutoAnimate: ele devolvia a linha antiga quando o status mudava duas vezes
-  seguidas.
+- **visual.** Entrou um olho animado na capa, que o Gabriel não gostou e já
+  saiu (item seguinte). Na sala não roda nenhuma animação de fundo. A lista de
+  amigos não usa mais o AutoAnimate: ele devolvia a linha antiga quando o
+  status mudava duas vezes seguidas.
 
 Os testes novos (`tests/e2e/share.e2e.js`, `friends.e2e.js` e dois em
 `relay.e2e.js`) falham no código anterior nos bugs de imagem, som, mudo, link e
@@ -188,6 +187,28 @@ Totais em 25/12/2026, no Windows com o Edge instalado: unitários 63 + 12 e E2E
 causa do CRLF do caderno 07). Numa das execuções completas o relay criou 2
 decoders de vídeo em vez de 1. Não repetiu, e a causa não foi provada; o teste
 agora mostra o diagnóstico inteiro se voltar.
+
+**Logo 3D, partículas e fontes** (branch `blink-visual-3d`, PR aberto, sem
+deploy; pedido do Gabriel em 25/12/2026):
+- **logo 3D** no lugar do olho: a adaga da marca em cristal e metal, com o aro
+  girando à parte. Segue o mouse, dá para girar arrastando, dá uma volta no
+  clique e ao copiar o link, e fica rosa com amigo ao vivo. Geometria feita em
+  código a partir do `mark.svg` (`public/hero-scene.js`), sem arquivo de modelo;
+- **partículas** no mesmo canvas, atrás da página: abrem caminho para o mouse e
+  recebem uma onda quando a logo gira;
+- **custo:** three.js 0.188.0 em `public/vendor/three.js` (574 KB, ~150 KB com
+  gzip), baixado só depois da página abrir. Medido: 60 quadros por segundo numa
+  Intel HD 4600, a 1366×768. Se os quadros ficam lentos, a cena diminui e por
+  fim desiste;
+- **fica o SVG da marca** sem placa de vídeo, com "reduzir movimento" (nem baixa
+  o three.js) ou com economia de dados. Na sala e com a aba escondida a cena
+  não desenha nada: a placa é da live;
+- **fontes:** Funnel Display nos títulos e Funnel Sans no texto (OFL), 35 KB as
+  duas; antes eram 87 KB. O título não espera mais a fonte para aparecer.
+Não testado: celular e Safari reais.
+Testes: E2E 46 e unitários 67 (mais o `docs-contracts`, que só falha no
+Windows). Com quatro suítes E2E ao mesmo tempo, dois testes do `share` falharam;
+com duas, passam. Rodar no máximo duas por vez neste PC.
 
 **Fica com o Gabriel:**
 - ligar o TURN: a produção responde `turn: false`;

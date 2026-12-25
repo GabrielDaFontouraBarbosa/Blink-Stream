@@ -8,7 +8,7 @@
  * Suba o CACHE ao mudar a lista de arquivos do shell.
  */
 
-const CACHE = 'blink-v7';
+const CACHE = 'blink-v8';
 const SHELL = [
   './',
   './index.html',
@@ -19,7 +19,8 @@ const SHELL = [
   './relay-audio-worklet.js',
   './audio-mix.js',
   './motion.js',
-  './eye.js',
+  './hero.js',
+  './hero-plan.js', // a cena 3D (hero-scene.js + three.js) fica de fora: offline basta o SVG
   './capture-plan.js',
   './send-plan.js',
   './volume.js',
@@ -30,8 +31,8 @@ const SHELL = [
   './mark.svg',
   './mark-detail.svg',
   './manifest.webmanifest',
-  './fonts/anybody-latin.woff2',
-  './fonts/instrument-sans-latin.woff2',
+  './fonts/funnel-display-latin.woff2',
+  './fonts/funnel-sans-latin.woff2',
   './fonts/jetbrains-mono-latin.woff2',
 ];
 

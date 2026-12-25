@@ -7,21 +7,21 @@
    3. Raio varia com o tamanho: card 12, botão/campo 6, chip 4, avatar redondo.
    4. Mono só pra dado de verdade (código da sala, contagem). Rótulo é texto.
    5. Divisória em vez de caixa.
-   6. Um gesto de movimento só: a piscada. Abre o título, abre o vídeo e é o
-      olho da página inicial (eye.js), a única peça grande da tela.
+   6. Uma peça grande só: a adaga de cristal em 3D na página inicial
+      (hero-scene.js), com as partículas. Na sala ela some e quem manda é o vídeo.
    ═══════════════════════════════════════════════════════════ */
 
 /* ── 0. Fontes (variáveis, só o subconjunto latino: cobre todo o português) ── */
 
 @font-face {
-  font-family: 'Anybody'; font-style: normal; font-display: swap;
-  font-weight: 500 900; font-stretch: 50% 150%;
-  src: url(fonts/anybody-latin.woff2) format('woff2');
+  font-family: 'Funnel Display'; font-style: normal; font-display: swap;
+  font-weight: 300 800;
+  src: url(fonts/funnel-display-latin.woff2) format('woff2');
 }
 @font-face {
-  font-family: 'Instrument Sans'; font-style: normal; font-display: swap;
-  font-weight: 400 700; font-stretch: 100%;
-  src: url(fonts/instrument-sans-latin.woff2) format('woff2');
+  font-family: 'Funnel Sans'; font-style: normal; font-display: swap;
+  font-weight: 300 800;
+  src: url(fonts/funnel-sans-latin.woff2) format('woff2');
 }
 @font-face {
   font-family: 'JetBrains Mono'; font-style: normal; font-display: swap;
@@ -57,8 +57,8 @@
   --r:      6px;
   --r-chip: 4px;
 
-  --display: 'Anybody', 'Instrument Sans', ui-sans-serif, sans-serif;
-  --sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+  --display: 'Funnel Display', 'Funnel Sans', ui-sans-serif, sans-serif;
+  --sans: 'Funnel Sans', ui-sans-serif, system-ui, sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
   --ease: cubic-bezier(.2, .7, .3, 1);
   --shadow: 0 24px 60px -30px rgba(0, 0, 0, .9);
@@ -135,8 +135,7 @@ img, video { max-width: 100%; }
 .brand {
   display: flex; align-items: center; gap: 10px;
   text-decoration: none; color: var(--txt);
-  font-family: var(--display); font-size: 19px; font-weight: 800;
-  font-stretch: 125%; letter-spacing: -.01em;
+  font-family: var(--display); font-size: 19px; font-weight: 800; letter-spacing: -.01em;
 }
 .brand-mark { width: 28px; height: 28px; display: block; }
 
@@ -248,18 +247,28 @@ img, video { max-width: 100%; }
 
 .side { min-width: 0; }
 
-/* O olho: branco cor de osso, íris com a adaga da marca. Rosa = ao vivo. */
-.eye { display: block; width: min(100%, 440px); height: auto; margin: 0 0 28px -4px; overflow: visible; }
-.eye-white { fill: var(--txt); }
-.eye-pupil { fill: var(--ink); }
-.eye-iris { fill: var(--teal); transition: fill .4s var(--ease); }
-.eye[data-mood="live"] .eye-iris { fill: var(--live); }
-.eye-lid { fill: none; stroke: var(--txt); stroke-width: 7; stroke-linejoin: round; }
+/* A logo: SVG no lugar, trocado pela versão 3D quando ela carrega. O 3D é
+   desenhado no canvas do fundo, bem em cima deste espaço. */
+.side { position: relative; }
+.logo3d { width: 230px; aspect-ratio: 1; margin: 0 0 44px 8px; touch-action: pan-y; user-select: none; }
+.logo3d img { display: block; width: 100%; height: 100%; transition: opacity .35s var(--ease); }
+.logo3d.is-3d { cursor: grab; }
+.logo3d.is-3d.grabbing { cursor: grabbing; }
+.logo3d.is-3d img { opacity: 0; }
+.scene { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; animation: scene-in 1.2s var(--ease) both; }
+@keyframes scene-in { from { opacity: 0; } }
+/* deslogado, com espaço: o título de um lado e a logo do outro */
+@media (min-width: 720px) {
+  body:not(.signed-in) .logo3d { position: absolute; top: -4px; right: 0; width: min(290px, 44%); margin: 0; }
+}
+@media (min-width: 1024px) {
+  body:not(.signed-in) .logo3d { right: -36px; }
+}
 
 /* logado: quem está no ar */
 .now-title {
   font-family: var(--display); font-size: clamp(30px, 4vw, 52px);
-  font-weight: 850; font-stretch: 118%; line-height: 1; overflow-wrap: anywhere;
+  font-weight: 700; line-height: 1; overflow-wrap: anywhere;
 }
 .now-sub { max-width: 40ch; margin: 16px 0 24px; font-size: 16px; color: var(--txt-2); }
 
@@ -268,26 +277,9 @@ h1, h2, h3 { margin: 0; letter-spacing: -.03em; color: var(--txt); }
 h1 {
   font-family: var(--display);
   font-size: clamp(52px, 6.4vw, 80px);
-  font-weight: 850; font-stretch: 118%;
+  font-weight: 700;
   line-height: .9; letter-spacing: -.025em;
 }
-
-/* A piscada: duas pálpebras da cor do fundo cobrem o título e se abrem a
-   partir de uma fresta teal, junto com o olho. */
-.blink-title { position: relative; isolation: isolate; }
-.lid {
-  position: absolute; left: -2%; right: -2%; z-index: 1;
-  background: var(--ink); pointer-events: none;
-  animation: lid-open .7s cubic-bezier(.7, 0, .2, 1) .15s both;
-}
-/* com JS, espera a fonte do título carregar: a troca de fonte acontece
-   atrás das pálpebras em vez de pular na cara de quem chegou */
-.js:not(.fonts-ready) .lid { animation-play-state: paused; }
-/* passam um pouco da caixa: acentos em cima, pernas do p e do g embaixo */
-.lid-top { top: -.14em; height: calc(50% + .14em); transform-origin: top; border-bottom: 2px solid var(--teal); }
-.lid-bot { bottom: -.26em; height: calc(50% + .26em); transform-origin: bottom; border-top: 2px solid var(--teal); }
-@keyframes lid-open  { from { transform: scaleY(1); } to { transform: scaleY(0); } }
-@media (prefers-reduced-motion: reduce) { .lid { display: none; } }
 
 .lede {
   max-width: 40ch; margin: 24px 0 0;
@@ -298,20 +290,18 @@ h1 {
    (critério do caderno 05, em 390 × 844). */
 @media (max-width: 560px) {
   .page { padding-top: 20px; gap: 24px; }
-  .eye { width: 150px; margin-bottom: 16px; }
-  /* medido: "Sua tela, ao vivo, pra geral." cabe em 2 linhas com a fonte
-     até ~1/10 da largura útil (390 px → 36 px; 360 px → 32 px) */
-  .blink-title { font-size: clamp(26px, calc((100vw - 32px) / 10.5), 36px); }
-  .blink-title .br-wide { display: none; }
+  body:not(.signed-in) .logo3d { width: 104px; margin: 0 0 20px 8px; }
+  .hero-title { font-size: clamp(30px, 10.4vw, 44px); line-height: 1; text-wrap: balance; }
+  .hero-title .br-wide { display: none; }
   .lede { margin-top: 16px; font-size: 16px; line-height: 1.5; }
 }
 
 /* Logado: sai o discurso, entra quem está ao vivo (#now). */
 body.signed-in .hero { display: none; }
 @media (max-width: 1023px) {
-  /* telas estreitas: o olho vira uma linha em cima do painel */
+  /* telas estreitas: a logo vira uma linha em cima do painel */
   body.signed-in .side { display: flex; align-items: center; gap: 16px; }
-  body.signed-in .eye { flex: none; width: clamp(92px, 24vw, 160px); margin: 0; }
+  body.signed-in .logo3d { flex: none; width: clamp(92px, 24vw, 160px); margin: 0; }
   body.signed-in .now { min-width: 0; }
   body.signed-in .now-title { font-size: 22px; }
   body.signed-in .now-sub { margin: 6px 0 0; font-size: 14px; }
@@ -712,7 +702,7 @@ li.empty:hover { background: none; }
 
 /* Transmitir sem conta: a entrada vem antes das opções */
 .host-guest > * + * { margin-top: 12px; }
-.host-guest-title { font-family: var(--display); font-size: 26px; font-weight: 850; font-stretch: 118%; line-height: 1.05; }
+.host-guest-title { font-family: var(--display); font-size: 26px; font-weight: 700; line-height: 1.05; }
 .host-guest p { margin-bottom: 20px; font-size: 14px; line-height: 1.55; color: var(--txt-2); }
 .host-guest .host-guest-alt { margin: 16px 0 0; text-align: center; }
 
@@ -817,7 +807,7 @@ body.in-room .toasts { left: auto; right: 16px; bottom: auto; top: calc(76px + e
 body.auth-open .console-wrap { display: none; }
 .auth { width: 100%; max-width: 420px; }
 .auth-back { margin: 0 0 20px -12px; }
-.auth h2 { font-family: var(--display); font-size: 34px; font-weight: 850; font-stretch: 118%; line-height: 1; }
+.auth h2 { font-family: var(--display); font-size: 34px; font-weight: 700; line-height: 1; }
 .auth h2:focus { outline: none; }
 .auth-sub { margin: 10px 0 24px; font-size: 14px; color: var(--txt-2); }
 .auth-tabs { margin-bottom: 24px; }
@@ -849,18 +839,12 @@ body.auth-open .console-wrap { display: none; }
    Com "reduzir movimento" no sistema, a regra logo abaixo desliga tudo e o
    motion.js nem liga a luz que segue o mouse. */
 
-/* Fundo vivo: uma luz teal andando devagar atrás do olho. */
+/* Luz teal atrás da logo. Com a cena 3D no ar, a luz é dela. */
 body::before {
-  content: ''; position: fixed; inset: -25%; z-index: -1; pointer-events: none;
-  background:
-    radial-gradient(42% 36% at 24% 30%, rgba(27, 163, 179, .12), transparent 70%);
-  animation: drift 32s ease-in-out infinite alternate;
-  will-change: transform;
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(42% 46% at 40% 34%, rgba(27, 163, 179, .13), transparent 70%);
 }
-@keyframes drift {
-  from { transform: translate3d(-3%, -2%, 0) rotate(0deg) scale(1); }
-  to   { transform: translate3d(3%, 2%, 0) rotate(8deg) scale(1.08); }
-}
+body.has-scene::before { display: none; }
 /* Na sala não tem fundo animado: a placa de vídeo é da live. */
 body.in-room::before { display: none; }
 

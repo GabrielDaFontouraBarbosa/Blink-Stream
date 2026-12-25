@@ -27,8 +27,8 @@
   <meta name="twitter:image" content="icon-512.png" />
 
   <!-- fontes servidas daqui mesmo: o CSS do Google Fonts levava 2s e travava a 1ª pintura -->
-  <link rel="preload" href="fonts/anybody-latin.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="preload" href="fonts/instrument-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/funnel-display-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/funnel-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="styles.css" />
   <script>document.documentElement.classList.add('js')</script>
 </head>
@@ -89,41 +89,13 @@
 
 <main id="top" class="page">
 
-  <!-- ── lado esquerdo: o olho e o que ele está vendo ──── -->
+  <!-- ── lado esquerdo: a logo e quem está no ar ──── -->
   <section class="side">
-    <!-- íris = a marca. As pálpebras (data-lids) são desenhadas pelo eye.js -->
-    <svg id="eye" class="eye" viewBox="0 0 480 240" data-mood="open" aria-hidden="true">
-      <defs>
-        <clipPath id="eye-open"><path data-lids d="M6 120C130 178 350 178 474 120C350 182 130 182 6 120Z"/></clipPath>
-        <mask id="eye-dagger" maskUnits="userSpaceOnUse" x="158" y="50" width="364" height="364">
-          <circle cx="340" cy="232" r="182" fill="#fff"/>
-          <circle cx="340" cy="232" r="166" fill="none" stroke="#000" stroke-width="6"/>
-          <g transform="rotate(-45 340 232) translate(340 232) scale(.85) translate(-340 -232)">
-            <path d="M340 70 358 110 356 265 324 265 322 110Z" fill="#000"/>
-            <path d="M340 102V252" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
-            <path d="M280 265 400 265 412 275 400 285 280 285 268 275Z" fill="#000"/>
-            <circle cx="266" cy="275" r="10" fill="#000"/><circle cx="414" cy="275" r="10" fill="#000"/>
-            <path d="M340 268 347 275 340 282 333 275Z" fill="#fff"/>
-            <path d="M328 285 352 285 348 365 332 365Z" fill="#000"/>
-            <path d="M340 363 356 380 340 397 324 380Z" fill="#000"/>
-          </g>
-        </mask>
-      </defs>
-      <g clip-path="url(#eye-open)">
-        <path class="eye-white" d="M0 0H480V240H0Z"/>
-        <g data-iris>
-          <g transform="translate(240 116) scale(.56) translate(-340 -232)">
-            <circle class="eye-pupil" cx="340" cy="232" r="182"/>
-            <circle class="eye-iris" cx="340" cy="232" r="182" mask="url(#eye-dagger)"/>
-          </g>
-        </g>
-      </g>
-      <path class="eye-lid" data-lids d="M6 120C130 178 350 178 474 120C350 182 130 182 6 120Z"/>
-    </svg>
+    <!-- SVG até a cena 3D chegar (hero.js); sem placa de vídeo, fica ele -->
+    <div id="logo3d" class="logo3d" data-mood="open" aria-hidden="true"><img src="mark.svg" alt="" width="300" height="300" draggable="false" /></div>
 
     <div class="hero">
-      <h1 class="blink-title">
-        <span class="lid lid-top" aria-hidden="true"></span><span class="lid lid-bot" aria-hidden="true"></span>
+      <h1 class="hero-title">
         Sua tela,<br class="br-wide"> ao vivo,<br class="br-wide"> pra geral.
       </h1>
       <p class="lede">Abre uma sala, manda o link e seus amigos assistem sua tela ou câmera. Pelo navegador ou dentro do Discord, sem instalar nada.</p>
