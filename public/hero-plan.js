@@ -11,6 +11,12 @@ export function wants3d({ reducedMotion, saveData }) {
   return !reducedMotion && !saveData;
 }
 
+// Sem placa, o navegador simula uma pelo processador (e não se declara lento,
+// mesmo com failIfMajorPerformanceCaveat): só o nome entrega.
+export function isSoftwareGpu(name) {
+  return !name || /swiftshader|llvmpipe|softpipe|basic render|software/i.test(name);
+}
+
 export function particleCount(width) {
   return Math.round(Math.max(180, Math.min(760, width * 0.5)));
 }
@@ -40,16 +46,17 @@ export function spring(value = 0, { stiffness = 60, damping = 11 } = {}) {
   };
 }
 
-// Mede quadros em blocos e diz quando a placa não está dando conta.
+// Mede quadros em blocos e diz quando a placa não está dando conta. O bloco
+// fecha antes se os quadros forem muito lentos: 80 deles levariam 20 s.
 export const SLOW_MS = 24;
+const PAUSE_MS = 250; // uma travada isolada pesa no máximo isto na média
 export function frameWatch(size = 80) {
   let sum = 0;
   let n = 0;
   return (ms) => {
-    // Pausa (aba escondida, travada isolada) não é lentidão da placa.
-    if (ms > 250) return false;
-    sum += ms;
-    if (++n < size) return false;
+    sum += Math.min(ms, PAUSE_MS);
+    n++;
+    if (n < size && !(n >= 10 && sum / n >= 100)) return false;
     const slow = sum / n > SLOW_MS;
     sum = n = 0;
     return slow;
