@@ -211,7 +211,7 @@ describe('compartilhar', { skip: skipReason }, () => {
     await bia.page.waitForSelector('#friend-list [data-status="live"] .btn-live');
     assert.equal(await bia.page.locator('#friend-list li').count(), 1);
     assert.match(await bia.page.textContent('#now-title'), /está ao vivo/);
-    assert.equal(await bia.page.getAttribute('#eye', 'data-mood'), 'live');
+    assert.equal(await bia.page.getAttribute('#logo3d', 'data-mood'), 'live');
 
     // Pede pra entrar, a outra aceita, e a live abre sozinha.
     await bia.page.click('#now-join');

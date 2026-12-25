@@ -28,7 +28,7 @@ describe('front do site', { skip: skipReason }, () => {
       assert.equal(await page.isVisible('.console-head'), false, '"Sem sala/offline" aparece antes de abrir sala');
 
       const lines = await page.evaluate(() => {
-        const h = document.querySelector('.blink-title');
+        const h = document.querySelector('.hero-title');
         return Math.round(h.getBoundingClientRect().height / parseFloat(getComputedStyle(h).lineHeight));
       });
       assert.ok(lines <= 2, `título com ${lines} linhas`);
@@ -94,8 +94,8 @@ describe('front do site', { skip: skipReason }, () => {
     }
   });
 
-  test('movimento: fundo, marca e luz do mouse rodam; com "reduzir movimento", nada fica rodando', async () => {
-    // O que está animando sem fim agora (fundo, piscada da marca, anel do ao vivo…).
+  test('movimento: marca e luz do mouse rodam; com "reduzir movimento", nada fica rodando', async () => {
+    // O que está animando sem fim agora (piscada da marca, anel do ao vivo…).
     const running = (page) => page.evaluate(() => document.getAnimations()
       .filter((a) => a.playState === 'running' && a.effect?.getTiming().iterations === Infinity)
       .map((a) => a.animationName).sort());
@@ -132,7 +132,6 @@ describe('front do site', { skip: skipReason }, () => {
     };
 
     const normal = await probe('no-preference');
-    assert.ok(normal.anims.includes('drift'), `fundo parado: ${normal.anims}`);
     assert.ok(normal.anims.includes('mark-blink'), `marca não pisca: ${normal.anims}`);
     assert.deepEqual(normal.light, { lit: true, mx: '120px' }, 'luz não seguiu o mouse');
     assert.equal(normal.bumped, true);
@@ -142,6 +141,69 @@ describe('front do site', { skip: skipReason }, () => {
     assert.deepEqual(reduced.anims, [], `com "reduzir movimento" ainda roda: ${reduced.anims}`);
     assert.deepEqual(reduced.light, { lit: false, mx: '' });
     assert.equal(reduced.bumped, false);
+  });
+
+  // A cena 3D da capa. O navegador do teste não tem placa de vídeo, e o site
+  // recusa WebGL por processador: `gl: 'force'` tira essa exigência.
+  test('logo 3D: desenha e para na sala; sem placa ou com "reduzir movimento", fica o SVG', async () => {
+    const open = async ({ gl, reducedMotion = 'no-preference' }) => {
+      const ctx = await browser.newContext({ reducedMotion });
+      const page = await ctx.newPage();
+      const seen = { three: 0, errors: [] };
+      page.on('request', (q) => { if (q.url().endsWith('/vendor/three.js')) seen.three++; });
+      page.on('pageerror', (e) => seen.errors.push(e.message));
+      await page.addInitScript((mode) => {
+        window.__csp = [];
+        window.__draws = 0;
+        document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(e.violatedDirective));
+        const native = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (type, opts) {
+          if (type !== 'webgl2') return native.call(this, type, opts);
+          if (mode === 'none') return null;
+          return native.call(this, type, { ...opts, failIfMajorPerformanceCaveat: false });
+        };
+        const draw = WebGL2RenderingContext.prototype.drawArrays;
+        WebGL2RenderingContext.prototype.drawArrays = function (...a) { window.__draws++; return draw.apply(this, a); };
+      }, gl);
+      await page.goto(server.base + '/');
+      return { page, seen, close: () => ctx.close() };
+    };
+    const svgShown = (page) => page.evaluate(() => ({
+      canvas: document.querySelectorAll('canvas.scene').length,
+      opacity: getComputedStyle(document.querySelector('#logo3d img')).opacity,
+    }));
+
+    const on = await open({ gl: 'force' });
+    try {
+      await on.page.waitForFunction(() => document.querySelector('#logo3d.is-3d') && window.__draws > 0, null, { timeout: 20000 });
+      // Dentro da sala não sai mais nenhum quadro: a placa é da live.
+      const [a, b, hidden] = await on.page.evaluate(async () => {
+        document.body.classList.add('in-room');
+        await new Promise((f) => setTimeout(f, 300));
+        const before = window.__draws;
+        await new Promise((f) => setTimeout(f, 700));
+        return [before, window.__draws, document.querySelector('canvas.scene')?.hidden];
+      });
+      assert.equal(b, a, 'a cena continuou desenhando dentro da sala');
+      assert.equal(hidden, true);
+      assert.deepEqual(await on.page.evaluate(() => window.__csp), [], 'a cena violou a CSP');
+      assert.deepEqual(on.seen.errors, []);
+    } finally { await on.close(); }
+
+    const noGpu = await open({ gl: 'none' });
+    try {
+      await noGpu.page.waitForResponse((q) => q.url().endsWith('/vendor/three.js'), { timeout: 15000 }).catch(() => {});
+      await noGpu.page.waitForTimeout(800);
+      assert.deepEqual(await svgShown(noGpu.page), { canvas: 0, opacity: '1' });
+      assert.deepEqual(noGpu.seen.errors, []);
+    } finally { await noGpu.close(); }
+
+    const calm = await open({ gl: 'force', reducedMotion: 'reduce' });
+    try {
+      await calm.page.waitForTimeout(2500);
+      assert.equal(calm.seen.three, 0, 'baixou o three.js sem precisar');
+      assert.deepEqual(await svgShown(calm.page), { canvas: 0, opacity: '1' });
+    } finally { await calm.close(); }
   });
 
   // As bibliotecas (public/vendor/) de fato animam: o aviso entra pelo

@@ -7,7 +7,7 @@
 
 import { createRelayPublisher } from './relay-host.js';
 import { displayOptions, leaksCallAudio, readSound, SOUNDS } from './capture-plan.js';
-import { createEye } from './eye.js';
+import { createHero } from './hero.js';
 import { bump, liveList, nudge, pop, spin, spotlight, swapPane, swapView } from './motion.js';
 import { sendPlan } from './send-plan.js';
 import { createVolume } from './volume.js';
@@ -15,15 +15,7 @@ import { clampVolume, volumeIcon } from './volume-plan.js';
 
 const $ = (s) => document.querySelector(s);
 
-/* Título abre (a piscada) quando a fonte dele chega, ou em 1,2s no máximo. */
-(function fontsReady() {
-  const go = () => document.documentElement.classList.add('fonts-ready');
-  document.fonts?.load('850 100px Anybody').then(go, go);
-  setTimeout(go, 1200);
-})();
-
-const eye = createEye($('#eye'));
-eye.set('open');
+const hero = createHero($('#logo3d'));
 
 /* Mensagem quebrada não deve derrubar o handler inteiro: sem isso, um
    frame corrompido interrompe o onmessage e a sala trava sem nenhum
@@ -234,7 +226,7 @@ function showCopied(btn) {
   icon.setAttribute('href', '#i-check');
   btn.classList.add('copied');
   pop(btn.querySelector('svg'));
-  eye.blink();
+  hero.spin();
   was.timer = setTimeout(() => {
     label.replaceChildren(...was.nodes);
     icon.setAttribute('href', was.icon);
@@ -2056,7 +2048,7 @@ const friends = (function () {
     renderNow(list.filter((f) => of(f) === 'live'), list.filter((f) => of(f) === 'online').length, list.length);
   }
 
-  // Lado esquerdo da página: quem está no ar agora (o olho acompanha).
+  // Lado esquerdo da página: quem está no ar agora (a logo acompanha).
   function renderNow(live, online, total) {
     const [first] = live;
     $('#now-title').textContent = !first ? 'Ninguém ao vivo agora'
@@ -2069,7 +2061,7 @@ const friends = (function () {
     btn.hidden = !first;
     btn.textContent = live.length > 1 ? 'Ver quem está ao vivo' : 'Pedir pra entrar';
     btn.onclick = () => (live.length > 1 ? tabs.go('friends') : requestJoin(first.id, first.name));
-    eye.set(first ? 'live' : online ? 'open' : 'sleepy');
+    hero.set(first ? 'live' : online ? 'open' : 'sleepy');
   }
 
   // Amigos pelo Discord: o servidor junta quem está no mesmo servidor do bot.
