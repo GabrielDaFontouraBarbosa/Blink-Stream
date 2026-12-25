@@ -85,10 +85,11 @@ export function originAllowed(req) {
 }
 
 // onRoomCreated: chamado quando uma sala nova abre (anúncio no Discord).
-let hooks = { onRoomCreated: null };
+// onIdentify: alguém logado abriu a página (amigos do mesmo servidor).
+let hooks = { onRoomCreated: null, onIdentify: null };
 
-export function attachSignaling(httpServer, { onRoomCreated = null } = {}) {
-  hooks = { onRoomCreated };
+export function attachSignaling(httpServer, { onRoomCreated = null, onIdentify = null } = {}) {
+  hooks = { onRoomCreated, onIdentify };
   const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
 
   httpServer.on('upgrade', async (req, socket, head) => {
@@ -185,6 +186,8 @@ async function handle(ws, msg) {
       hub.addSocial(ws.user.id, ws);
       hub.send(ws, { type: 'me', user: ws.user });
       hub.send(ws, { type: 'presence-snapshot', friends: await hub.friendsPresence(ws.user.id) });
+      // Página aberta: procura amigos novos no servidor do Discord, sem segurar nada.
+      hooks.onIdentify?.(ws.user)?.catch((err) => console.warn('Amigos do Discord:', err.message));
       break;
     }
 

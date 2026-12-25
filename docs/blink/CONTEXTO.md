@@ -8,7 +8,7 @@ detalhado; este é o resumo operacional.
 
 ---
 
-## 1. Estado (atualizado em 16/12/2026)
+## 1. Estado (atualizado em 25/12/2026)
 
 **O que é:** Blink, live de tela/câmera para um grupo pequeno de amigos.
 Mídia por WebRTC (mesh P2P) no navegador; relay WebCodecs por WebSocket para
@@ -26,7 +26,7 @@ mesmo processo Node.
 | Repositório | `GabrielDaFontouraBarbosa/Blink-Stream` (renomeado de STREAMA-AI-MANO; o nome antigo redireciona) |
 | Banco | Neon (Postgres) |
 | Discord | App `1557862811047165992`, Activity com URL mapping `/` → host do Render, OAuth redirect `…/api/auth/callback/discord` |
-| Variáveis no Render | `DATABASE_URL`, `BETTER_AUTH_SECRET`, `PUBLIC_URL` (sem barra final), `MINI_BLINK_SECRET`, `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_GUILD_ID`, `DISCORD_LIVE_CHANNEL_ID`, opcional `SUPPORT_URL` |
+| Variáveis no Render | `DATABASE_URL`, `BETTER_AUTH_SECRET`, `PUBLIC_URL` (sem barra final), `MINI_BLINK_SECRET`, `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_GUILD_ID`, `DISCORD_LIVE_CHANNEL_ID`, opcionais `SUPPORT_URL` e `DISCORD_AUTO_FRIENDS` (`0` desliga) |
 
 **Entregue (mergeado):**
 - **PR #2:**
@@ -144,6 +144,50 @@ Não testado: Discord real, Firefox/Safari reais, iPhone.
 
 Totais: unitários 51 + 12 e E2E 33/33, aqui (Chromium do Playwright 1.63,
 Node 22).
+
+**Transmissão, amigos e visual** (branch `blink-transmissao-amigos`,
+PR aberto, ainda sem deploy; pedido do Gabriel em 25/12/2026):
+- **Discord sem imagem.** A captura de tela só entrega quadro quando algo
+  muda. Com a tela parada, o keyframe pedido por quem entrava nunca saía. O
+  `relay-host.js` agora repete o último quadro (2 por segundo) e atende o
+  pedido na hora. Encoder que dá erro, ou fica 3 s sem devolver nada, é
+  trocado pelo próximo codec (H.264 da placa, H.264 do processador, VP8, VP9).
+  Os 3 s só contam com a página rodando: PC travado não derruba encoder bom;
+- **vários espectadores no navegador.** O host codifica uma vez por pessoa.
+  `public/send-plan.js` baixa resolução e quadros conforme a sala enche. Os
+  degraus são um chute inicial (há um `TODO(human)` lá), não uma medição;
+- **som sem a voz da call.** Desde o Chrome 141, compartilhar uma janela manda
+  o som do PC inteiro. Padrão novo: só o som da aba; som de janela ou tela é
+  descartado, a não ser que a pessoa escolha "PC inteiro"
+  (`public/capture-plan.js`). A câmera não manda o microfone sem marcar a
+  caixa. O navegador não separa "jogo com som, sem a call": é um ou outro;
+- **mudo** agora vale também pra quem está no Discord (o relay usa um clone da
+  trilha, e o clone não seguia o `enabled` da original);
+- **conta** é uma tela no lugar do painel, só por clique; nada abre sozinho,
+  nem pelo link `/@fulano`. O "voltar" do navegador fecha;
+- **link** aparece pronto e já copiado quando a sala abre; o botão copia na
+  hora. A demora era o `navigator.share`, que abria a janela do Windows antes;
+- **amigos do Discord.** A lista de amigos real (`relationships.read`) só é
+  liberada com aprovação do Discord. No lugar: quem conectou o Discord e está
+  no mesmo servidor do bot vira amigo sem pedido
+  (`server/src/discord-friends.js`). Desfazer ou recusar grava `removed`
+  (migration `0001_amizade_desfeita`) e o vínculo automático não refaz;
+- **visual.** O olho (`public/eye.js`, com a mola do Motion) mostra o estado:
+  sonolento sem ninguém ao vivo, rosa com amigo ao vivo, fechado na senha. Na
+  sala não roda nenhuma animação de fundo. A lista de amigos não usa mais o
+  AutoAnimate: ele devolvia a linha antiga quando o status mudava duas vezes
+  seguidas.
+
+Os testes novos (`tests/e2e/share.e2e.js`, `friends.e2e.js` e dois em
+`relay.e2e.js`) falham no código anterior nos bugs de imagem, som, mudo, link e
+conta. Não testado: Discord real (bot, Activity e amizade automática),
+Firefox/Safari reais, celular e PC de verdade com vários espectadores.
+
+Totais em 25/12/2026, no Windows com o Edge instalado: unitários 63 + 12 e E2E
+45/45. Um unitário falha só no Windows, desde antes (`docs-contracts`, por
+causa do CRLF do caderno 07). Numa das execuções completas o relay criou 2
+decoders de vídeo em vez de 1. Não repetiu, e a causa não foi provada; o teste
+agora mostra o diagnóstico inteiro se voltar.
 
 **Fica com o Gabriel:**
 - ligar o TURN: a produção responde `turn: false`;

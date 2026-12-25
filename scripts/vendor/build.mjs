@@ -20,8 +20,9 @@ const check = process.argv.includes('--check');
 
 // Só o que o app usa: tree-shaking deixa cada arquivo com poucos KB.
 const BUNDLES = {
-  // Motion (motion.dev): animação com mola pela Web Animations API.
-  'motion.js': { lib: 'motion', code: "export { animate } from 'motion/mini'; export { spring, stagger } from 'motion';" },
+  // Motion (motion.dev): mola pela Web Animations API (animate) e mola num
+  // número qualquer (springValue), que é o que move o olho.
+  'motion.js': { lib: 'motion', code: "export { animate } from 'motion/mini'; export { spring, springValue } from 'motion';" },
   // AutoAnimate (formkit): lista que anima sozinha quando entra/sai item.
   'auto-animate.js': { lib: '@formkit/auto-animate', code: "export { default as autoAnimate } from '@formkit/auto-animate';" },
 };

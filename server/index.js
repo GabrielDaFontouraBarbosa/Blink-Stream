@@ -13,11 +13,23 @@ import { attachRelay } from './src/relay.js';
 import { closeDanglingStreams } from './src/hub.js';
 import { getBot, startMiniBot, stopMiniBot } from './src/minibot.js';
 import { createAutoAnnounce } from './src/auto-announce.js';
-import { discordIdOf } from './src/discord.js';
-import { send } from './src/hub.js';
+import { createDiscordFriends } from './src/discord-friends.js';
+import { autoFriendsEnabled, discordIdOf, linkedAccounts } from './src/discord.js';
+import { befriend } from './src/friends.js';
+import { friendsChanged, send, sendToUser } from './src/hub.js';
 
 await runMigrations();
 await closeDanglingStreams();
+
+const syncDiscordFriends = autoFriendsEnabled()
+  ? createDiscordFriends({
+    linkedAccounts, getBot, befriend,
+    onFriends(userId, ids) {
+      friendsChanged(userId, ...ids);
+      sendToUser(userId, { type: 'discord-friends', added: ids.length });
+    },
+  })
+  : null;
 
 const server = http.createServer(createApp());
 const wss = attachSignaling(server, {
@@ -26,6 +38,7 @@ const wss = attachSignaling(server, {
     botEnabled: () => !!process.env.DISCORD_TOKEN,
     isOpen: isRoomOpen,
   }),
+  onIdentify: syncDiscordFriends && ((user) => syncDiscordFriends(user.id)),
 });
 const relay = attachRelay(server, { originAllowed });
 

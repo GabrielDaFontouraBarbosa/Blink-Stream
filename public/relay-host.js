@@ -24,13 +24,19 @@ const VIDEO_BPS = 2_000_000;
 const AUDIO_BPS = 96_000;
 const KEY_EVERY_US = 2_000_000; // keyframe a cada 2s: quem entra no meio espera no máximo isso
 const SOCKET_BACKLOG = 4 * 1024 * 1024;
+const TICKS_PER_S = 5;          // relógio que cuida da tela parada e do encoder travado
+const REPEAT_MS = 500;          // tela parada: repete o último quadro nesse ritmo
+const ENCODER_SILENCE_MS = 3000; // encoder que não devolve nada nesse tempo (página rodando): troca
 
 export const KIND_VIDEO = 1;
 export const KIND_AUDIO = 2;
 
-// H.264 primeiro: decodifica em tudo, iPhone incluso. Depois VP8/VP9.
+// H.264 primeiro: decodifica em tudo, iPhone incluso. Depois VP8/VP9. O
+// segundo H.264 é o mesmo codec pelo processador: driver de placa de vídeo que
+// diz aceitar e falha na hora é comum, e varia de navegador pra navegador.
 const VIDEO_CANDIDATES = [
   { codec: 'avc1.42E01F', avc: { format: 'annexb' } },
+  { codec: 'avc1.42E01F', avc: { format: 'annexb' }, hardwareAcceleration: 'prefer-software' },
   { codec: 'vp8' },
   { codec: 'vp09.00.10.08' },
 ];
@@ -144,6 +150,19 @@ async function workletAudioSource(track, s) {
   };
 }
 
+/* Relógio num Worker: o navegador segura os timers da página em segundo
+   plano (o host está no jogo), os de um Worker não. next() resolve com TICK. */
+const TICK = Symbol('tick');
+function clock(perSecond, s) {
+  const worker = new Worker(new URL('./relay-tick.js', import.meta.url));
+  let wake = null;
+  let waiting = null;
+  worker.onmessage = () => { const w = wake; wake = waiting = null; w?.(TICK); };
+  worker.postMessage({ fps: perSecond });
+  s.closers.push(() => { worker.terminate(); wake?.(TICK); });
+  return () => (waiting ??= new Promise((r) => { wake = r; }));
+}
+
 function fit(w, h) {
   const s = Math.min(1, MAX_W / w, MAX_H / h);
   const even = (n) => Math.max(2, Math.round((n * s) / 2) * 2);
@@ -159,12 +178,13 @@ export function packet(kind, isKey, timestamp, chunk) {
   return buf;
 }
 
-async function pickVideoConfig(width, height) {
-  for (const c of VIDEO_CANDIDATES) {
-    const cfg = { ...c, width, height, bitrate: VIDEO_BPS, framerate: FPS, latencyMode: 'realtime' };
+// Primeiro codec suportado a partir de `from` (os anteriores já falharam aqui).
+async function pickVideoConfig(width, height, from = 0) {
+  for (let i = from; i < VIDEO_CANDIDATES.length; i++) {
+    const cfg = { ...VIDEO_CANDIDATES[i], width, height, bitrate: VIDEO_BPS, framerate: FPS, latencyMode: 'realtime' };
     try {
       const { supported } = await VideoEncoder.isConfigSupported(cfg);
-      if (supported) return cfg;
+      if (supported) return { cfg, index: i };
     } catch { /* tenta o próximo */ }
   }
   return null;
@@ -183,9 +203,10 @@ export function createRelayPublisher({ onViewers = () => {}, log = () => {} } = 
   let forceKey = false;
   let videoCfg = null;
   let audioCfg = null;
+  let muted = false;
   const notes = new Map(); // trilha → aviso de "não consigo mandar" (reenviado ao reconectar)
   // Contadores por etapa (diagnóstico: onde a mídia para, se parar).
-  const counters = { videoChunks: 0, audioFrames: 0, audioInputChannels: 0, audioDownmixed: 0, audioChunks: 0, audioDropped: 0, audioEncoderErrors: 0 };
+  const counters = { videoChunks: 0, videoRepeats: 0, videoEncoderErrors: 0, audioFrames: 0, audioInputChannels: 0, audioDownmixed: 0, audioChunks: 0, audioDropped: 0, audioEncoderErrors: 0 };
 
   const open = () => ws && ws.readyState === WebSocket.OPEN;
 
@@ -247,45 +268,120 @@ export function createRelayPublisher({ onViewers = () => {}, log = () => {} } = 
 
   async function runVideo(s, track) {
     const next = HAS_PROCESSOR() ? processorSource(track, s) : videoElementSource(track, s);
-    let encoder = null;
+    const tick = clock(TICKS_PER_S, s);
+    const t0 = performance.now();
+    let enc = null;       // { encoder, chunks, since, quiet, dead }: o encoder em uso
+    let candidate = 0;    // de onde continuar em VIDEO_CANDIDATES
     let dims = null;
-    let lastTs = -Infinity;
-    let lastKeyTs = -Infinity;
+    let last = null;      // cópia do último quadro mandado (tela parada)
+    let lastSentAt = 0;
+    let lastFrameTs = -Infinity;
+    let lastKeyAt = -Infinity;
     let canvas = null;
     let ctx = null;
 
+    const closeEncoder = () => {
+      if (enc && enc.encoder.state !== 'closed') enc.encoder.close();
+      enc = null;
+    };
+    s.closers.push(() => { closeEncoder(); last?.close(); last = null; });
+
+    // Encoder pro tamanho atual. false = nenhum codec deste navegador serve.
+    async function openEncoder() {
+      const picked = await pickVideoConfig(dims.width, dims.height, candidate);
+      if (!s.alive) return false;
+      if (!picked) { unsupported('video', 'codec'); return false; }
+      candidate = picked.index;
+      const me = { chunks: 0, since: 0, quiet: 0, dead: false };
+      me.encoder = new VideoEncoder({
+        output: (chunk) => {
+          me.chunks++;
+          if (open() && ws.bufferedAmount > SOCKET_BACKLOG && chunk.type !== 'key') { forceKey = true; return; }
+          counters.videoChunks++;
+          send(packet(KIND_VIDEO, chunk.type === 'key', chunk.timestamp, chunk));
+        },
+        error: (e) => { me.dead = true; counters.videoEncoderErrors++; log('relay: encoder', e.message); },
+      });
+      me.encoder.configure(picked.cfg);
+      enc = me;
+      videoCfg = { codec: picked.cfg.codec, width: dims.width, height: dims.height };
+      sendConfig();
+      forceKey = true;
+      return true;
+    }
+
+    // Manda um quadro (já no tamanho certo). Quem chama fecha o `frame`.
+    function encode(frame) {
+      const now = performance.now();
+      const keyFrame = forceKey || (now - lastKeyAt) * 1000 >= KEY_EVERY_US;
+      const out = new VideoFrame(frame, { timestamp: Math.round((now - t0) * 1000) });
+      try {
+        enc.encoder.encode(out, { keyFrame });
+      } catch (e) {
+        enc.dead = true;
+        log('relay: encoder', e.message);
+      } finally {
+        out.close();
+      }
+      if (enc.dead) return;
+      if (keyFrame) { forceKey = false; lastKeyAt = now; }
+      enc.since ||= now;
+      lastSentAt = now;
+    }
+
+    let pending = next();
     try {
       while (s.alive) {
-        const frame = await next();
-        if (!frame || !s.alive) { frame?.close(); break; }
+        const got = await Promise.race([pending, tick()]);
+        if (!s.alive) break;
 
-        // Limita o FPS (tela pode vir a 60).
-        if (frame.timestamp - lastTs < 1e6 / FPS - 4000) { frame.close(); continue; }
+        // Encoder morreu, ou aceita quadros e não devolve nada: o próximo da lista.
+        // Página travada não conta como silêncio: soma um tique por vez, e os
+        // que se acumularam na travada chegam juntos e valem um só.
+        if (got === TICK && enc?.since && performance.now() - enc.since >= 500 / TICKS_PER_S) {
+          enc.since = performance.now();
+          enc.quiet += 1000 / TICKS_PER_S;
+        }
+        const silent = enc && !enc.chunks && enc.quiet > ENCODER_SILENCE_MS;
+        if (enc && (enc.dead || silent)) {
+          log(`relay: ${videoCfg.codec} falhou (${silent ? 'sem resposta' : 'erro'}), trocando de codec`);
+          closeEncoder();
+          candidate++;
+          if (!(await openEncoder())) break;
+          if (last) encode(last);
+        }
+
+        if (got === TICK) {
+          // Tela parada: a captura só entrega quadro quando algo muda. Repete o
+          // último pra quem acabou de entrar (ou pediu keyframe) ter imagem.
+          if (last && enc && !enc.dead && enc.encoder.encodeQueueSize <= 2 &&
+              (forceKey || performance.now() - lastSentAt >= REPEAT_MS)) {
+            counters.videoRepeats++;
+            encode(last);
+          }
+          continue;
+        }
+
+        const frame = got;
+        if (!frame) break;
+        pending = next();
+
+        // Limita o FPS (tela pode vir a 60). Relógio da captura voltou pra
+        // trás (trocou de aba no meio): recomeça a contar.
+        const gap = frame.timestamp - lastFrameTs;
+        if (gap >= 0 && gap < 1e6 / FPS - 4000) { frame.close(); continue; }
 
         const want = fit(frame.displayWidth, frame.displayHeight);
-        if (!encoder || want.width !== dims.width || want.height !== dims.height) {
-          encoder?.close();
-          const cfg = await pickVideoConfig(want.width, want.height);
-          if (!cfg) { frame.close(); unsupported('video', 'codec'); break; }
+        if (!enc || want.width !== dims.width || want.height !== dims.height) {
+          closeEncoder();
           dims = want;
-          encoder = new VideoEncoder({
-            output: (chunk) => {
-              if (open() && ws.bufferedAmount > SOCKET_BACKLOG && chunk.type !== 'key') { forceKey = true; return; }
-              counters.videoChunks++;
-              send(packet(KIND_VIDEO, chunk.type === 'key', chunk.timestamp, chunk));
-            },
-            error: (e) => log('relay: encoder', e.message),
-          });
-          s.closers.push(() => encoder.state !== 'closed' && encoder.close());
-          encoder.configure(cfg);
-          videoCfg = { codec: cfg.codec, width: dims.width, height: dims.height };
-          sendConfig();
-          forceKey = true;
           canvas = null;
+          if (!(await openEncoder())) { frame.close(); break; }
         }
 
         // Codificador atrasado (CPU apertada): pula o frame em vez de acumular.
-        if (encoder.encodeQueueSize > 2) { frame.close(); continue; }
+        if (enc.dead || enc.encoder.encodeQueueSize > 2) { frame.close(); continue; }
+        lastFrameTs = frame.timestamp;
 
         let out = frame;
         if (frame.displayWidth !== dims.width || frame.displayHeight !== dims.height) {
@@ -294,15 +390,15 @@ export function createRelayPublisher({ onViewers = () => {}, log = () => {} } = 
           out = new VideoFrame(canvas, { timestamp: frame.timestamp });
           frame.close();
         }
-
-        const keyFrame = forceKey || out.timestamp - lastKeyTs >= KEY_EVERY_US;
-        if (keyFrame) { forceKey = false; lastKeyTs = out.timestamp; }
-        lastTs = out.timestamp;
-        encoder.encode(out, { keyFrame });
-        out.close();
+        encode(out);
+        last?.close();
+        last = out;
       }
     } catch (e) {
       if (s.alive) log('relay: vídeo parou', e.message);
+    } finally {
+      last?.close();
+      last = null;
     }
   }
 
@@ -361,7 +457,7 @@ export function createRelayPublisher({ onViewers = () => {}, log = () => {} } = 
     // Navegador sem VideoEncoder (Safari antigo, Firefox < 130). Conecta
     // mesmo assim só pra avisar quem está no Discord.
     if (!relaySupported()) { unsupported('video', 'browser'); return; }
-    const s = { alive: true, readers: [], closers: [], clones: [] };
+    const s = { alive: true, readers: [], closers: [], clones: [], audio: null };
     session = s;
     videoCfg = null;
     audioCfg = null;
@@ -369,7 +465,7 @@ export function createRelayPublisher({ onViewers = () => {}, log = () => {} } = 
     const v = stream.getVideoTracks()[0]?.clone();
     const a = stream.getAudioTracks()[0]?.clone();
     if (v) { s.clones.push(v); runVideo(s, v); }
-    if (a) { s.clones.push(a); runAudio(s, a); } else unsupported('audio', 'none');
+    if (a) { a.enabled = !muted; s.audio = a; s.clones.push(a); runAudio(s, a); } else unsupported('audio', 'none');
     log('relay: transmitindo pro Discord');
   }
 
@@ -403,8 +499,16 @@ export function createRelayPublisher({ onViewers = () => {}, log = () => {} } = 
       if (session) { stopPipelines(); startPipelines(); }
     },
 
+    // Mudo do host: a trilha daqui é um clone, então não segue sozinha o mudo
+    // da original (quem estava no Discord continuava ouvindo).
+    setMuted(on) {
+      muted = !!on;
+      if (session?.audio) session.audio.enabled = !muted;
+    },
+
     stop() {
       stopped = true;
+      muted = false;
       clearTimeout(retryTimer);
       stopPipelines();
       const sock = ws;

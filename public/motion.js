@@ -44,6 +44,7 @@ export function bump(el) {
 import { animate, spring } from './vendor/motion.js';
 import { autoAnimate } from './vendor/auto-animate.js';
 
+const EASE = [0.2, 0.7, 0.3, 1];
 const SPRING = { type: spring, stiffness: 420, damping: 16 };
 
 // Surge com mola (selo "ao vivo", botão de som).
@@ -62,7 +63,25 @@ export function nudge(el) {
 // Ícone de recarregar dando uma volta.
 export function spin(el) {
   if (REDUCED || !el) return;
-  animate(el, { rotate: ['0deg', '360deg'] }, { duration: 0.6, ease: [0.2, 0.7, 0.3, 1] });
+  animate(el, { rotate: ['0deg', '360deg'] }, { duration: 0.6, ease: EASE });
+}
+
+// Troca de painel: o conteúdo novo entra do lado da aba clicada e a caixa
+// estica até a altura dele, em vez de dar um pulo. `change` faz a troca.
+export function swapPane(box, change, dir) {
+  if (REDUCED) { change(); return; }
+  const from = box.offsetHeight;
+  const pane = change();
+  const to = box.offsetHeight;
+  if (!from || !to) return;
+  if (from !== to) animate(box, { height: [`${from}px`, `${to}px`] }, { duration: 0.28, ease: EASE }).then(() => { box.style.height = ''; });
+  if (pane && dir) animate(pane, { translate: [`${dir * 28}px 0px`, '0px 0px'], opacity: [0, 1] }, { duration: 0.28, ease: EASE });
+}
+
+// Troca de tela (painel ↔ conta) com a transição nativa do navegador.
+export function swapView(change) {
+  if (REDUCED || !document.startViewTransition || document.hidden) { change(); return; }
+  document.startViewTransition(change);
 }
 
 // Lista viva: entra, sai e reorganiza com animação.

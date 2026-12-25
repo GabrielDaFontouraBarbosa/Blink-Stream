@@ -7,7 +7,8 @@
    3. Raio varia com o tamanho: card 12, botão/campo 6, chip 4, avatar redondo.
    4. Mono só pra dado de verdade (código da sala, contagem). Rótulo é texto.
    5. Divisória em vez de caixa.
-   6. Um gesto de movimento só: a piscada. Abre o título e abre o vídeo.
+   6. Um gesto de movimento só: a piscada. Abre o título, abre o vídeo e é o
+      olho da página inicial (eye.js), a única peça grande da tela.
    ═══════════════════════════════════════════════════════════ */
 
 /* ── 0. Fontes (variáveis, só o subconjunto latino: cobre todo o português) ── */
@@ -97,6 +98,7 @@ img, video { max-width: 100%; }
   color: var(--txt-2);
 }
 
+.offscreen { position: fixed; top: 0; left: -200vw; }
 .sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
 
 /* Os <symbol> não têm cor nem preenchimento próprios: herdam daqui.
@@ -196,6 +198,10 @@ img, video { max-width: 100%; }
 .btn-outline { border-color: var(--line-2); }
 .btn-outline:hover { border-color: var(--teal); color: var(--teal-up); }
 
+/* entrar na live de alguém: a cor do "ao vivo" */
+.btn-live { border-color: var(--live-ring); color: var(--live); font-weight: 600; }
+.btn-live:hover { background: var(--live); border-color: var(--live); color: var(--ink); }
+
 .btn-ghost { color: var(--txt-2); }
 .btn-ghost:hover { color: var(--txt); background: var(--panel-2); }
 
@@ -224,40 +230,55 @@ img, video { max-width: 100%; }
 }
 .linkbtn:hover { color: var(--teal-up); }
 
+/* acabou de copiar (app.js: showCopied) */
+.btn.copied, .menu-item.copied { color: var(--teal-up); }
+.btn-solid.copied { background: var(--teal-up); color: var(--on-teal); }
+
 /* ── 5. Página: discurso + painel ──────────────────────────── */
 
 .page {
   flex: 1;
   width: 100%; max-width: 1180px; margin: 0 auto;
-  padding: clamp(40px, 7vw, 80px) clamp(16px, 4vw, 24px) 80px;
+  padding: clamp(32px, 5vw, 56px) clamp(16px, 4vw, 24px) 48px;
   display: grid; gap: 48px; align-items: start;
 }
 @media (min-width: 1024px) {
   .page { grid-template-columns: 7fr 5fr; gap: 64px; }
 }
 
-.eyebrow { display: block; margin: 0 0 24px; }
+.side { min-width: 0; }
+
+/* O olho: branco cor de osso, íris com a adaga da marca. Rosa = ao vivo. */
+.eye { display: block; width: min(100%, 440px); height: auto; margin: 0 0 28px -4px; overflow: visible; }
+.eye-white { fill: var(--txt); }
+.eye-pupil { fill: var(--ink); }
+.eye-iris { fill: var(--teal); transition: fill .4s var(--ease); }
+.eye[data-mood="live"] .eye-iris { fill: var(--live); }
+.eye-lid { fill: none; stroke: var(--txt); stroke-width: 7; stroke-linejoin: round; }
+
+/* logado: quem está no ar */
+.now-title {
+  font-family: var(--display); font-size: clamp(30px, 4vw, 52px);
+  font-weight: 850; font-stretch: 118%; line-height: 1; overflow-wrap: anywhere;
+}
+.now-sub { max-width: 40ch; margin: 16px 0 24px; font-size: 16px; color: var(--txt-2); }
 
 h1, h2, h3 { margin: 0; letter-spacing: -.03em; color: var(--txt); }
 
 h1 {
   font-family: var(--display);
-  font-size: clamp(52px, 8vw, 104px);
+  font-size: clamp(52px, 6.4vw, 80px);
   font-weight: 850; font-stretch: 118%;
   line-height: .9; letter-spacing: -.025em;
 }
 
 /* A piscada: duas pálpebras da cor do fundo cobrem o título e se abrem a
-   partir de uma fresta teal; depois de um instante, ele pisca uma vez.
-   É o único movimento que acontece sem a pessoa pedir. */
+   partir de uma fresta teal, junto com o olho. */
 .blink-title { position: relative; isolation: isolate; }
 .lid {
   position: absolute; left: -2%; right: -2%; z-index: 1;
   background: var(--ink); pointer-events: none;
-  /* a piscada não pode ter preenchimento: o "both" aplicava o quadro dela
-     durante o atraso e escondia a abertura inteira */
-  animation: lid-open .7s cubic-bezier(.7, 0, .2, 1) .15s both,
-             lid-blink .24s cubic-bezier(.6, 0, .4, 1) 1.7s none;
+  animation: lid-open .7s cubic-bezier(.7, 0, .2, 1) .15s both;
 }
 /* com JS, espera a fonte do título carregar: a troca de fonte acontece
    atrás das pálpebras em vez de pular na cara de quem chegou */
@@ -266,18 +287,18 @@ h1 {
 .lid-top { top: -.14em; height: calc(50% + .14em); transform-origin: top; border-bottom: 2px solid var(--teal); }
 .lid-bot { bottom: -.26em; height: calc(50% + .26em); transform-origin: bottom; border-top: 2px solid var(--teal); }
 @keyframes lid-open  { from { transform: scaleY(1); } to { transform: scaleY(0); } }
-@keyframes lid-blink { 0%, 100% { transform: scaleY(0); } 50% { transform: scaleY(1); } }
 @media (prefers-reduced-motion: reduce) { .lid { display: none; } }
 
 .lede {
-  max-width: 40ch; margin: 32px 0 0;
+  max-width: 40ch; margin: 24px 0 0;
   font-size: 18px; line-height: 1.6; color: var(--txt-2);
 }
 
 /* Celular: o título cabe em 2 linhas e o botão de entrar aparece sem rolar
    (critério do caderno 05, em 390 × 844). */
 @media (max-width: 560px) {
-  .page { padding-top: 28px; gap: 28px; }
+  .page { padding-top: 20px; gap: 24px; }
+  .eye { width: 150px; margin-bottom: 16px; }
   /* medido: "Sua tela, ao vivo, pra geral." cabe em 2 linhas com a fonte
      até ~1/10 da largura útil (390 px → 36 px; 360 px → 32 px) */
   .blink-title { font-size: clamp(26px, calc((100vw - 32px) / 10.5), 36px); }
@@ -285,10 +306,17 @@ h1 {
   .lede { margin-top: 16px; font-size: 16px; line-height: 1.5; }
 }
 
-/* Logado: a capa sai e o painel abre direto. */
-body.signed-in:not(.in-room) .hero { display: none; }
-body.signed-in:not(.in-room) .page { grid-template-columns: minmax(0, 560px); justify-content: center; }
-
+/* Logado: sai o discurso, entra quem está ao vivo (#now). */
+body.signed-in .hero { display: none; }
+@media (max-width: 1023px) {
+  /* telas estreitas: o olho vira uma linha em cima do painel */
+  body.signed-in .side { display: flex; align-items: center; gap: 16px; }
+  body.signed-in .eye { flex: none; width: clamp(92px, 24vw, 160px); margin: 0; }
+  body.signed-in .now { min-width: 0; }
+  body.signed-in .now-title { font-size: 22px; }
+  body.signed-in .now-sub { margin: 6px 0 0; font-size: 14px; }
+  body.signed-in #now-join { margin-top: 10px; height: 40px; }
+}
 
 /* ── 6. Painel (console) ───────────────────────────────────── */
 
@@ -351,6 +379,13 @@ body.signed-in:not(.in-room) .page { grid-template-columns: minmax(0, 560px); ju
 @keyframes paneIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
 .stack > * + * { margin-top: 20px; }
+
+/* link pronto pra copiar: o campo e o botão são uma peça só */
+.link-row { display: flex; gap: 8px; }
+.link-row input { flex: 1; min-width: 0; }
+.link-row .btn { height: 44px; min-width: 116px; }
+.link-row .iconbtn { width: 44px; height: 44px; }
+.link-field { cursor: text; text-overflow: ellipsis; }
 
 .console-foot {
   margin: 14px 4px 0; font-size: 12px; line-height: 1.55; color: var(--txt-3);
@@ -599,17 +634,12 @@ body.pip-doc .stage { width: 100%; height: 100%; aspect-ratio: auto; max-height:
   color: var(--txt-2); font-size: 14px; text-align: center;
 }
 
-.codebox {
-  margin-top: 16px; padding: 20px;
-  border: 1px solid var(--line); border-radius: var(--r-card);
-}
-.codebox-value {
-  margin: 12px 0 16px;
-  font-size: clamp(28px, 7vw, 34px); font-weight: 700; line-height: 1;
-  letter-spacing: .18em; color: var(--teal);
-}
-.codebox-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.codebox-actions .btn { flex: 1; }
+.invite { margin-bottom: 16px; }
+.invite-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; margin-bottom: 6px; }
+.invite label { flex: 1; }
+.invite .link-field { font-size: 16px; font-weight: 600; }
+.invite .link-row .btn { min-width: 140px; }
+#room-code { margin-left: 4px; letter-spacing: .08em; color: var(--txt); }
 
 .shortcuts { margin: 16px 0 0; font-size: 12px; color: var(--txt-3); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 kbd {
@@ -621,12 +651,28 @@ kbd {
 
 /* ── 9. Listas: espectadores e amigos ──────────────────────── */
 
-.viewers, .friends { margin-top: 16px; border: 1px solid var(--line); border-radius: var(--r-card); }
+.viewers { margin-top: 16px; border: 1px solid var(--line); border-radius: var(--r-card); }
 .list-head {
   display: flex; align-items: center; justify-content: space-between;
   padding: 12px 16px; border-bottom: 1px solid var(--line);
 }
-.count { font-size: 11px; color: var(--txt-2); }
+.count { font-size: 13px; font-weight: 500; color: var(--txt-3); font-variant-numeric: tabular-nums; }
+
+/* blocos da aba Amigos: divisória entre eles, sem caixa dentro de caixa */
+.block + .block, .block + .note-row { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
+.block[hidden] + .block { margin-top: 0; padding-top: 0; border-top: 0; }
+.block-head { display: flex; align-items: baseline; gap: 8px; margin: 0 0 10px; font-size: 15px; font-weight: 600; letter-spacing: 0; }
+.block .friend-list { margin: 0 -8px; padding: 0; }
+.block form { margin-top: 16px; }
+.note-row { display: flex; align-items: center; gap: 12px; font-size: 13px; line-height: 1.45; color: var(--txt-2); }
+.note-row span { flex: 1; }
+.block .note-row { margin-top: 12px; }
+.invite-card {
+  display: flex; align-items: center; gap: 12px;
+  margin-bottom: 20px; padding: 14px; border-radius: var(--r-card);
+  background: var(--lilac-lo);
+}
+.invite-card p { flex: 1; margin: 0; font-weight: 500; }
 
 .viewer-list, .friend-list { list-style: none; margin: 0; padding: 8px; max-height: 320px; overflow-y: auto; }
 .viewer-list li, .friend-row {
@@ -643,9 +689,15 @@ li.empty:hover { background: none; }
   display: inline-grid; place-items: center;
   font-size: 10px; font-weight: 600;
   background: var(--teal-lo); color: var(--teal-up);
+  overflow: hidden;
 }
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
 
-.friend-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--line-2); }
+.friend-row { min-height: 48px; animation: msg-in .25s var(--ease) both; }
+.friend-row .avatar { width: 32px; height: 32px; font-size: 11px; }
+.friend-row[data-status="offline"] .avatar { opacity: .55; }
+/* bolinha de status encostada no avatar */
+.friend-dot { width: 10px; height: 10px; margin: 18px 0 0 -20px; border-radius: 50%; flex: none; background: var(--line-2); box-shadow: 0 0 0 2px var(--panel); }
 .friend-dot[data-status="online"] { background: var(--lilac); }
 .friend-dot[data-status="live"] { background: var(--live); animation: pulse 1.6s ease-in-out infinite; }
 .friend-name { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -654,17 +706,7 @@ li.empty:hover { background: none; }
 .friend-rm { width: 30px; height: 30px; border-color: transparent; color: var(--txt-3); }
 .friend-rm .ic { width: 15px; height: 15px; }
 .friend-rm:hover { color: var(--danger); border-color: rgba(224, 77, 66, .4); }
-
-.myid-box { padding: 16px; border: 1px solid var(--line); border-radius: var(--r-card); }
-.myid-label { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
-.myid-label .ic { width: 13px; height: 13px; }
-.myid-row { display: flex; gap: 8px; }
-.myid-link { color: var(--teal) !important; cursor: text; }
-
-.push-row { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--txt-2); }
-.push-row span { flex: 1; }
-
-.add-friend .btn { margin-top: 12px; }
+.friend-rm.sure { width: auto; padding: 0 10px; font: inherit; font-size: 13px; color: var(--danger); border-color: rgba(224, 77, 66, .4); }
 
 .guest-box p { margin: 0 0 16px; font-size: 14px; color: var(--txt-2); }
 
@@ -698,10 +740,12 @@ li.empty:hover { background: none; }
 
 /* ── 11. Dentro da sala: o vídeo é o motivo de estar aqui ──── */
 
-body.in-room .hero,
+body.in-room .side,
+body.in-room .topbar-right > .btn,
 body.in-room .console-foot { display: none; }
 body.in-room .page { grid-template-columns: minmax(0, 1fr); max-width: 1640px; padding-top: 16px; padding-bottom: 32px; }
 body.in-room .stage { max-height: calc(100svh - 250px); }
+body.in-room .stage-host .stage { max-height: calc(100svh - 356px); }
 
 @media (min-width: 1024px) {
   body.in-room .console {
@@ -732,14 +776,17 @@ body.in-room .stage { max-height: calc(100svh - 250px); }
 
 /* ── 13. Avisos ────────────────────────────────────────────── */
 
+/* No canto vazio: embaixo à esquerda (o painel fica à direita). Na sala, em
+   cima do chat, porque embaixo ficam os controles e o "Encerrar". */
 .toasts {
   position: fixed; z-index: 60;
-  left: 50%; transform: translateX(-50%);
-  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  left: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px));
   display: flex; flex-direction: column-reverse; gap: 8px;
-  width: min(380px, calc(100vw - 32px));
+  width: min(360px, calc(100vw - 32px));
   pointer-events: none;
 }
+body.in-room .toasts { left: auto; right: 16px; bottom: auto; top: calc(76px + env(safe-area-inset-top, 0px)); }
+@media (min-width: 1024px) { body.in-room .toasts { top: 200px; right: 40px; width: 308px; } }
 .toast {
   display: flex; align-items: center; gap: 10px;
   padding: 12px 14px; border-radius: var(--r);
@@ -766,27 +813,25 @@ body.in-room .stage { max-height: calc(100svh - 250px); }
 
 /* ── 14. Conta ─────────────────────────────────────────────── */
 
-.auth {
-  width: min(420px, calc(100vw - 32px));
-  padding: 0; border: 1px solid var(--line);
-  background: var(--panel); color: var(--txt);
-  border-radius: var(--r-card); box-shadow: var(--shadow);
-}
-.auth::backdrop { background: rgba(9, 15, 17, .8); backdrop-filter: blur(2px); }
-.auth[open] { animation: paneIn .25s var(--ease) both; }
-.auth-inner { padding: 28px; }
-.auth-mark { display: block; width: 56px; height: 56px; margin-bottom: 20px; }
-.auth h2 { font-family: var(--display); font-size: 30px; font-weight: 850; font-stretch: 118%; line-height: 1; }
-.auth-sub { margin: 8px 0 24px; font-size: 14px; color: var(--txt-2); }
+/* Uma tela, não uma janela: ocupa o lugar do painel, só por clique. */
+body.auth-open .console-wrap { display: none; }
+.auth { width: 100%; max-width: 420px; }
+.auth-back { margin: 0 0 20px -12px; }
+.auth h2 { font-family: var(--display); font-size: 34px; font-weight: 850; font-stretch: 118%; line-height: 1; }
+.auth h2:focus { outline: none; }
+.auth-sub { margin: 10px 0 24px; font-size: 14px; color: var(--txt-2); }
 .auth-tabs { margin-bottom: 24px; }
+@media (max-width: 1023px) {
+  body.auth-open .hero { display: none; }
+  body.auth-open .auth { margin: 0 auto; }
+  body.auth-open .side { width: 100%; max-width: 420px; margin: 0 auto; }
+}
 .auth-error {
   margin: 16px 0 0; padding: 10px 12px; font-size: 13px;
   color: var(--danger); border: 1px solid rgba(224, 77, 66, .45);
   border-radius: var(--r); background: rgba(224, 77, 66, .08);
 }
-.auth-skip { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); text-align: center; }
-.auth-skip .label-micro { display: block; margin-bottom: 10px; }
-.auth-skip .linkbtn { font-size: 13px; text-decoration: none; }
+.auth-skip { margin-top: 24px; font-size: 14px; }
 
 /* ── 15. Responsivo e movimento ────────────────────────────── */
 
@@ -796,6 +841,7 @@ body.in-room .stage { max-height: calc(100svh - 250px); }
   .console-head { padding: 12px 16px 0; }
   .ctrlbar .btn { flex: 1; }
   .ctrl-spacer { display: none; }
+  .stage-note { display: none; }
 }
 
 /* ── Movimento ──────────────────────────────────────────────
@@ -803,13 +849,11 @@ body.in-room .stage { max-height: calc(100svh - 250px); }
    Com "reduzir movimento" no sistema, a regra logo abaixo desliga tudo e o
    motion.js nem liga a luz que segue o mouse. */
 
-/* Fundo vivo: duas luzes (teal e lilás) andando devagar atrás da página. */
+/* Fundo vivo: uma luz teal andando devagar atrás do olho. */
 body::before {
   content: ''; position: fixed; inset: -25%; z-index: -1; pointer-events: none;
   background:
-    radial-gradient(38% 32% at 22% 28%, rgba(27, 163, 179, .16), transparent 70%),
-    radial-gradient(34% 30% at 78% 18%, rgba(185, 168, 255, .11), transparent 70%),
-    radial-gradient(30% 28% at 60% 82%, rgba(255, 95, 168, .06), transparent 70%);
+    radial-gradient(42% 36% at 24% 30%, rgba(27, 163, 179, .12), transparent 70%);
   animation: drift 32s ease-in-out infinite alternate;
   will-change: transform;
 }
@@ -817,16 +861,8 @@ body::before {
   from { transform: translate3d(-3%, -2%, 0) rotate(0deg) scale(1); }
   to   { transform: translate3d(3%, 2%, 0) rotate(8deg) scale(1.08); }
 }
-/* Na sala, o fundo acalma: a atenção é do vídeo. */
-body.in-room::before { opacity: .45; }
-
-/* Entrada: título e texto sobem, o painel aparece do desfoque (sem mudar de
-   lugar: a posição do botão é medida logo na abertura). */
-.hero > * { animation: rise .6s var(--ease) both; }
-.hero > :nth-child(2) { animation-delay: .08s; }
-.console-wrap { animation: focus-in .7s var(--ease) .14s both; }
-@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
-@keyframes focus-in { from { opacity: 0; filter: blur(8px); } to { opacity: 1; filter: none; } }
+/* Na sala não tem fundo animado: a placa de vídeo é da live. */
+body.in-room::before { display: none; }
 
 /* A marca pisca de vez em quando, e na hora quando o mouse passa. */
 .brand-mark { animation: mark-blink 7s ease-in-out 2s infinite; transform-origin: center; }
@@ -902,6 +938,8 @@ button.support-link { background: none; border: 0; padding: 0; font: inherit; cu
   font-size: 12px; font-weight: 600; line-height: 1.3;
 }
 .stage-flag[hidden] { display: none; }
+button.stage-flag { border: 0; font-family: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+button.stage-flag:hover { background: #ffd27a; color: var(--ink); }
 .unmute-cta {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 5;
   display: inline-flex; align-items: center; gap: 8px;
@@ -911,3 +949,6 @@ button.support-link { background: none; border: 0; padding: 0; font: inherit; cu
   box-shadow: 0 6px 24px rgba(0, 0, 0, .45);
 }
 .unmute-cta[hidden] { display: none; }
+
+/* Painel ↔ conta (motion.js: swapView): troca rápida, sem cobrir nada. */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .22s; }

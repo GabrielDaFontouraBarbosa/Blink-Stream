@@ -99,6 +99,7 @@ export function createApp() {
         // de o serviço acordar). A caixa "Avisar no Discord" depende disto,
         // não de `announce`: o servidor espera o bot ficar pronto.
         bot: !!getBot() || !!process.env.DISCORD_TOKEN,
+        autoFriends: discord.autoFriendsEnabled(), // mesmo servidor vira amigo
       },
     });
   }));

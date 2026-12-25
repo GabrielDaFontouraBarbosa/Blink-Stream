@@ -64,7 +64,9 @@ export const verification = pgTable('verification', {
 
 /* ── App ─────────────────────────────────────────────────────── */
 
-export const friendshipStatus = pgEnum('friendship_status', ['pending', 'accepted', 'blocked']);
+// 'removed': alguém desfez a amizade. A linha fica pra o vínculo automático do
+// Discord (discord-friends.js) não refazer sozinho; um pedido novo reabre.
+export const friendshipStatus = pgEnum('friendship_status', ['pending', 'accepted', 'blocked', 'removed']);
 
 // Um pedido de amizade é uma linha só (requester → addressee). Quando aceito,
 // vale pros dois lados. O índice único em (menor, maior) impede que A→B e

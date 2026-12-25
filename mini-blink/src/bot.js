@@ -143,6 +143,22 @@ export function startBot(env = process.env, { dataDir = DEFAULT_DATA_DIR } = {})
     return { ok: true, guild: channel.guild.name, channel: channel.name };
   }
 
+  // Esta conta está no servidor do bot? true/false; null = o Discord não
+  // respondeu (não dá pra concluir nada). Busca por ID, sem intent privilegiada.
+  const NOT_THERE = new Set([10007, 10013]); // Unknown Member, Unknown User
+  async function isMember(discordUserId) {
+    try {
+      const guild = env.DISCORD_GUILD_ID
+        ? await client.guilds.fetch(env.DISCORD_GUILD_ID)
+        : (await client.channels.fetch(LIVE_CHANNEL_ID))?.guild;
+      if (!guild) return null;
+      await guild.members.fetch({ user: discordUserId, force: true });
+      return true;
+    } catch (err) {
+      return NOT_THERE.has(err?.code) ? false : null;
+    }
+  }
+
   async function handleLive(interaction) {
     const code = normalizeCode(interaction.options.getString('codigo', true));
     const title = interaction.options.getString('titulo') ?? '';
@@ -264,6 +280,8 @@ export function startBot(env = process.env, { dataDir = DEFAULT_DATA_DIR } = {})
     client,
     announce,
     canAnnounce,
+    isReady: () => client.isReady(),
+    isMember,
     async stop() {
       clearInterval(timer);
       await client.destroy();
