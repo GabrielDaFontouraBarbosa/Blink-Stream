@@ -143,8 +143,8 @@ describe('front do site', { skip: skipReason }, () => {
     assert.equal(reduced.bumped, false);
   });
 
-  // A cena 3D da capa. O navegador do teste não tem placa de vídeo, e o site
-  // recusa WebGL por processador: `gl: 'force'` tira essa exigência.
+  // A cena 3D da capa. O navegador do teste pode não ter placa de vídeo, então
+  // `gl` diz o nome da placa que a página enxerga (null = sem WebGL).
   test('logo 3D: desenha e para na sala; sem placa ou com "reduzir movimento", fica o SVG', async () => {
     const open = async ({ gl, reducedMotion = 'no-preference' }) => {
       const ctx = await browser.newContext({ reducedMotion });
@@ -159,9 +159,11 @@ describe('front do site', { skip: skipReason }, () => {
         const native = HTMLCanvasElement.prototype.getContext;
         HTMLCanvasElement.prototype.getContext = function (type, opts) {
           if (type !== 'webgl2') return native.call(this, type, opts);
-          if (mode === 'none') return null;
+          if (!mode) return null;
           return native.call(this, type, { ...opts, failIfMajorPerformanceCaveat: false });
         };
+        const read = WebGL2RenderingContext.prototype.getParameter;
+        WebGL2RenderingContext.prototype.getParameter = function (k) { return k === 0x9246 || k === this.RENDERER ? mode : read.call(this, k); };
         const draw = WebGL2RenderingContext.prototype.drawArrays;
         WebGL2RenderingContext.prototype.drawArrays = function (...a) { window.__draws++; return draw.apply(this, a); };
       }, gl);
@@ -173,7 +175,7 @@ describe('front do site', { skip: skipReason }, () => {
       opacity: getComputedStyle(document.querySelector('#logo3d img')).opacity,
     }));
 
-    const on = await open({ gl: 'force' });
+    const on = await open({ gl: 'Intel(R) HD Graphics' });
     try {
       await on.page.waitForFunction(() => document.querySelector('#logo3d.is-3d') && window.__draws > 0, null, { timeout: 20000 });
       // Dentro da sala não sai mais nenhum quadro: a placa é da live.
@@ -190,15 +192,18 @@ describe('front do site', { skip: skipReason }, () => {
       assert.deepEqual(on.seen.errors, []);
     } finally { await on.close(); }
 
-    const noGpu = await open({ gl: 'none' });
-    try {
-      await noGpu.page.waitForResponse((q) => q.url().endsWith('/vendor/three.js'), { timeout: 15000 }).catch(() => {});
-      await noGpu.page.waitForTimeout(800);
-      assert.deepEqual(await svgShown(noGpu.page), { canvas: 0, opacity: '1' });
-      assert.deepEqual(noGpu.seen.errors, []);
-    } finally { await noGpu.close(); }
+    // Sem WebGL, e com WebGL simulado pelo processador (o que pesaria no PC fraco).
+    for (const gl of [null, 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)))']) {
+      const noGpu = await open({ gl });
+      try {
+        await noGpu.page.waitForTimeout(2500);
+        assert.deepEqual(await svgShown(noGpu.page), { canvas: 0, opacity: '1' }, `placa: ${gl}`);
+        assert.equal(noGpu.seen.three, 0, `baixou o three.js sem placa: ${gl}`);
+        assert.deepEqual(noGpu.seen.errors, []);
+      } finally { await noGpu.close(); }
+    }
 
-    const calm = await open({ gl: 'force', reducedMotion: 'reduce' });
+    const calm = await open({ gl: 'Intel(R) HD Graphics', reducedMotion: 'reduce' });
     try {
       await calm.page.waitForTimeout(2500);
       assert.equal(calm.seen.three, 0, 'baixou o three.js sem precisar');

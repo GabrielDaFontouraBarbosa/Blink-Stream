@@ -6,7 +6,17 @@
    dados, fica o SVG e nada mais acontece.
    ═══════════════════════════════════════════════════════════ */
 
-import { wants3d } from './hero-plan.js';
+import { isSoftwareGpu, wants3d } from './hero-plan.js';
+
+// Pergunta o nome da placa antes de baixar o three.js.
+function hasGpu() {
+  const gl = document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: true });
+  if (!gl) return false;
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  const name = gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
+  return !isSoftwareGpu(name);
+}
 
 export function createHero(slot) {
   let mood = 'open';
@@ -14,6 +24,7 @@ export function createHero(slot) {
 
   async function load() {
     try {
+      if (!hasGpu()) return;
       const { createScene } = await import('./hero-scene.js');
       scene = createScene(slot, { onFail: () => { scene = null; } });
       scene?.set(mood);

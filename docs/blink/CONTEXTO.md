@@ -188,8 +188,8 @@ causa do CRLF do caderno 07). Numa das execuções completas o relay criou 2
 decoders de vídeo em vez de 1. Não repetiu, e a causa não foi provada; o teste
 agora mostra o diagnóstico inteiro se voltar.
 
-**Logo 3D, partículas e fontes** (branch `blink-visual-3d`, PR aberto, sem
-deploy; pedido do Gabriel em 25/12/2026):
+**Logo 3D, partículas e fontes** (PR #10, mergeado e no ar em 25/12/2026,
+commit `36f8b92`; pedido do Gabriel):
 - **logo 3D** no lugar do olho: a adaga da marca em cristal e metal, com o aro
   girando à parte. Segue o mouse, dá para girar arrastando, dá uma volta no
   clique e ao copiar o link, e fica rosa com amigo ao vivo. Geometria feita em
@@ -203,6 +203,13 @@ deploy; pedido do Gabriel em 25/12/2026):
 - **fica o SVG da marca** sem placa de vídeo, com "reduzir movimento" (nem baixa
   o three.js) ou com economia de dados. Na sala e com a aba escondida a cena
   não desenha nada: a placa é da live;
+- **PC sem placa de vídeo** (branch `blink-3d-sem-placa`, PR aberto, sem deploy):
+  o navegador simula a placa pelo processador e não se declara lento, mesmo com
+  `failIfMajorPerformanceCaveat`. A cena rodava assim mesmo, pesava no PC e
+  deixava o CI de 2 a 3 vezes mais lento; no CI do PR #10 o teste de áudio 5.1
+  falhou, e a lentidão é a causa provável (não provada). Agora o nome da placa decide, antes de baixar o three.js
+  (`isSoftwareGpu`). Quadros acima de 250 ms também passaram a contar como
+  lentidão: antes eram ignorados;
 - **fontes:** Funnel Display nos títulos e Funnel Sans no texto (OFL), 35 KB as
   duas; antes eram 87 KB. O título não espera mais a fonte para aparecer.
 Não testado: celular e Safari reais.
